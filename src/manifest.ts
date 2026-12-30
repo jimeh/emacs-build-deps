@@ -60,7 +60,7 @@ const platformBuild = z.strictObject({
     size: z.int().positive(),
     sha256: digest,
   }),
-  deploymentTarget: z.string().regex(/^\d+\.\d+$/),
+  deploymentTarget: z.string().regex(/^\d+\.\d+(\.\d+)?$/),
   build: z.strictObject({
     key: digest,
     commit,

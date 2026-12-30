@@ -61,12 +61,14 @@ jobs:
       - if: >-
           !cancelled() &&
           steps.finished.outputs.key != '' &&
-          steps.store.outputs.cache-matched-key !=
-          format('store-{0}-{1}', matrix.platform, steps.finished.outputs.key)
+          !startsWith(steps.store.outputs.cache-matched-key,
+          format('store-{0}-{1}-', matrix.platform, steps.finished.outputs.key))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/store
-          key: store-${{ matrix.platform }}-${{ steps.finished.outputs.key }}
+          # A saved cache never changes, and the newest one is restored. So a store
+          # that an earlier run already saved needs a new key to be the newest again.
+          key: store-${{ matrix.platform }}-${{ steps.finished.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.platform }}

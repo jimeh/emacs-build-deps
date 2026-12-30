@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { writeBuildSet } from "../src/assemble.ts";
 import { createBuilder, hostPlatform } from "../src/build/build.ts";
@@ -20,6 +21,9 @@ install: libtiny.1.dylib
 \tmkdir -p $(PREFIX)/lib $(PREFIX)/include
 \tcp libtiny.1.dylib $(PREFIX)/lib
 \tcp tiny.h $(PREFIX)/include
+\tmkdir $(PREFIX)/include/tiny-1
+\tcp tiny.h $(PREFIX)/include/tiny-1
+\tln -s tiny-1 $(PREFIX)/include/tiny
 .PHONY: check install
 `;
 
@@ -36,6 +40,7 @@ test.skipIf(process.platform !== "darwin")(
   async () => {
     const root = await temporaryDirectory();
     const platform = hostPlatform();
+    const deploymentTarget = "12.0.1";
     const directory = "tiny-1.0";
     await writeFiles(join(root, directory), {
       configure,
@@ -61,6 +66,7 @@ test.skipIf(process.platform !== "darwin")(
       source: { url: "https://example.invalid/tiny-1.0.tar.gz", sha256, directory },
       patches: ["rename.patch"],
       licenses: ["LICENSE", "third_party/LICENSE"],
+      headers: ["tiny.h", "tiny-1", "tiny"],
       hostTools: ["make"],
       build: ({ configureMake }) => configureMake({ configure: [], check: "check" }),
     });
@@ -69,7 +75,7 @@ test.skipIf(process.platform !== "darwin")(
         registry: { tiny: recipe },
         names: ["tiny"],
         platform,
-        deploymentTarget: "12.0",
+        deploymentTarget,
         root,
         cache: join(root, ".build"),
         github: new FakeGitHub(),
@@ -100,7 +106,7 @@ test.skipIf(process.platform !== "darwin")(
     expect(await run()).toMatchObject([{ state: "reused" }]);
 
     const output = join(root, "out");
-    await writeBuildSet(packages, root, output, platform, "12.0");
+    await writeBuildSet(packages, root, output, platform, deploymentTarget);
     const release = join(output, "tiny-1.0-r1");
     const files = [
       "manifest.json",
@@ -111,17 +117,20 @@ test.skipIf(process.platform !== "darwin")(
     expect(await listFiles(release)).toEqual(["SHA256SUMS", ...files]);
     const sums = await Bun.file(join(release, "SHA256SUMS")).text();
     expect(Array.from(sums.matchAll(/ {2}(.+)$/gm), ([, file]) => file)).toEqual(files);
-    const packed = await capture([
-      "/usr/bin/tar",
-      "-tf",
-      join(release, `tiny-1.0-r1-${platform}.tar.xz`),
-    ]);
+    const packedFile = join(release, `tiny-1.0-r1-${platform}.tar.xz`);
+    const packed = await capture(["/usr/bin/tar", "-tf", packedFile]);
     expect(packed.split("\n")).toEqual([
+      "include/tiny",
+      "include/tiny-1/tiny.h",
       "include/tiny.h",
       "lib/libtiny.1.dylib",
       "share/licenses/tiny/LICENSE",
       "share/licenses/tiny/third_party/LICENSE",
     ]);
+    const unpacked = join(root, "unpacked");
+    await mkdir(unpacked);
+    await capture(["/usr/bin/tar", "-xf", packedFile, "-C", unpacked]);
+    expect(await Bun.file(join(unpacked, "include/tiny/tiny.h")).exists()).toBe(true);
   },
   60_000,
 );

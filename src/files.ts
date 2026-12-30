@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 
 export function sha256(data: string | Uint8Array): string {
   return new Bun.CryptoHasher("sha256").update(data).digest("hex");
@@ -26,14 +26,18 @@ export function compare(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** The sorted relative paths of all files and links below a directory. */
+/**
+ * The sorted relative paths of all files and links below a directory. The
+ * recursive readdir of Bun would also list what a link to a directory leads to.
+ */
 export async function listFiles(directory: string): Promise<string[]> {
-  const entries = await readdir(directory, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  return entries
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => relative(directory, join(entry.parentPath, entry.name)))
-    .toSorted(compare);
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      if (!entry.isDirectory()) return [entry.name];
+      const below = await listFiles(join(directory, entry.name));
+      return below.map((file) => join(entry.name, file));
+    }),
+  );
+  return files.flat().toSorted(compare);
 }
