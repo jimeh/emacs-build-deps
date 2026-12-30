@@ -43,18 +43,30 @@ jobs:
           path: .build/store
           key: store-${{ matrix.platform }}-
           restore-keys: store-${{ matrix.platform }}-
-      - id: build
-        env:
+      # Shorter than the job, so that there is time to save the cache.
+      - env:
           GH_TOKEN: ${{ github.token }}
+        timeout-minutes: 50
         run: mise run build --prune
+      # If a package fails, the next run still reuses the ones before it.
+      - id: finished
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          mkdir -p .build/store
+          names="$(find .build/store -mindepth 1 -maxdepth 1 | LC_ALL=C sort)"
+          if [[ -n "$names" ]]; then
+            echo "key=$(shasum -a 256 <<<"$names" | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
+          fi
       - if: >-
-          steps.build.outputs.store-key != '' &&
+          !cancelled() &&
+          steps.finished.outputs.key != '' &&
           steps.store.outputs.cache-matched-key !=
-          format('store-{0}-{1}', matrix.platform, steps.build.outputs.store-key)
+          format('store-{0}-{1}', matrix.platform, steps.finished.outputs.key)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/store
-          key: store-${{ matrix.platform }}-${{ steps.build.outputs.store-key }}
+          key: store-${{ matrix.platform }}-${{ steps.finished.outputs.key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.platform }}
@@ -91,7 +103,7 @@ jobs:
       - name: Print what a release would do
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise run publish --dry-run
+        run: mise run publish
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

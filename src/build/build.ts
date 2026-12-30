@@ -114,7 +114,11 @@ async function build(options: Build): Promise<string> {
     await relocate(join(root, "lib", file), prefix, runIsolated);
   }
 
-  const problems = await checkFiles(recipe, root, work);
+  const problems = await checkFiles(recipe, root, [
+    work,
+    toolchain.developerDirectory,
+    toolchain.sdk,
+  ]);
   const report = await inspectLibraries({
     root,
     recipe,

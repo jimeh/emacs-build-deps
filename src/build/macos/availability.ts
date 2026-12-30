@@ -10,7 +10,7 @@ export interface SystemImport {
 }
 
 // Together these declare what C libraries usually import from the system.
-const headers = [
+const commonHeaders = [
   "aio.h",
   "arpa/inet.h",
   "assert.h",
@@ -115,8 +115,11 @@ export async function checkAvailability(
   arch: string,
   deploymentTarget: string,
   imports: readonly SystemImport[],
+  /** Headers of the system libraries that the recipe declares. */
+  libraryHeaders: readonly string[],
   temporaryDirectory: string,
 ): Promise<string[]> {
+  const headers = [...commonHeaders, ...libraryHeaders];
   const checked = imports.filter(({ symbol }) => !toolchainSymbols.has(symbol));
   const lines = [
     ...headers.map((header) => `#include <${header}>`),

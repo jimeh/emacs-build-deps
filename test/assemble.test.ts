@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { assemble, writeBuildSet } from "../src/assemble.ts";
 import { listFiles } from "../src/files.ts";
 import { formatManifest, type Manifest } from "../src/manifest.ts";
-import { type Platform, platforms, type Recipe } from "../src/recipe.ts";
+import { type Platform, platforms, type Recipe, recipeDigests } from "../src/recipe.ts";
 import type { Package } from "../src/resolve.ts";
 import {
   archiveText,
@@ -23,6 +23,7 @@ let root: string;
 
 beforeEach(async () => {
   root = await temporaryDirectory();
+  await writeFiles(root, { "recipes/a/recipe.ts": "a", "recipes/b/recipe.ts": "b" });
 });
 
 /** Writes the output of a build job, where a can already be published. */
@@ -38,6 +39,7 @@ async function build(
     const manifest = makeManifest(recipe, {
       platforms: isPublished ? platforms : [platform],
       dependencies,
+      recipe: await recipeDigests(recipe, join(root, "recipes", recipe.name)),
       ...(options.xcode ? { xcode: options.xcode } : {}),
     });
     dependencies.push(manifest);
@@ -57,14 +59,16 @@ async function build(
   await writeBuildSet(packages, root, join(root, "out", platform), platform, "12.0");
 }
 
-async function run(): Promise<string[]> {
+async function run(changes: Partial<Parameters<typeof assemble>[0]> = {}): Promise<string[]> {
   const output = join(root, "dist");
   await assemble({
     registry: recipes,
+    root,
     builds: join(root, "out"),
     output,
     commit,
     deploymentTargets,
+    ...changes,
   });
   return listFiles(output);
 }
@@ -121,4 +125,39 @@ test("the platforms must use the same Xcode", async () => {
 test("both platforms must be there", async () => {
   await build("macos-arm64");
   await expect(run()).rejects.toThrow("macos-x86_64");
+});
+
+test("the builds must be of the current revision", async () => {
+  await build("macos-arm64");
+  await build("macos-x86_64");
+  const registry = { ...recipes, a: makeRecipe("a", { revision: 2 }) };
+  await expect(run({ registry })).rejects.toThrow(
+    "the builds have a-1.0-r1, but the recipe is a-1.0-r2",
+  );
+});
+
+test("the builds must be from the current recipe", async () => {
+  await build("macos-arm64");
+  await build("macos-x86_64");
+  const registry = { ...recipes, a: makeRecipe("a", { headers: ["other.h"] }) };
+  await expect(run({ registry })).rejects.toThrow("the builds of a-1.0-r1 are from another recipe");
+  await writeFiles(root, { "recipes/a/recipe.ts": "changed" });
+  await expect(run()).rejects.toThrow("the builds of a-1.0-r1 are from another recipe");
+});
+
+test("a published release only needs the same data of the recipe", async () => {
+  await build("macos-arm64", { state: "published" });
+  await build("macos-x86_64", { state: "published" });
+  await writeFiles(root, { "recipes/a/recipe.ts": "a comment" });
+  await run();
+  const registry = { ...recipes, a: makeRecipe("a", { headers: ["other.h"] }) };
+  await expect(run({ registry })).rejects.toThrow("the builds of a-1.0-r1 are from another recipe");
+});
+
+test("the builds must have the configured deployment target", async () => {
+  await build("macos-arm64");
+  await build("macos-x86_64");
+  await expect(
+    run({ deploymentTargets: { ...deploymentTargets, "macos-x86_64": "13.0" } }),
+  ).rejects.toThrow("a-1.0-r1 has the deployment target 12.0 for macos-x86_64, not 13.0");
 });

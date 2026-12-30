@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { checkFiles } from "../src/build/files.ts";
+import { checkFiles, collectFiles } from "../src/build/files.ts";
 import { hostPlatform } from "../src/build/build.ts";
 import { checkAvailability } from "../src/build/macos/availability.ts";
 import { inspectLibraries, type LibraryReport, relocate } from "../src/build/macos/libraries.ts";
@@ -59,15 +59,11 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
     return library;
   }
 
-  /** Compiles and checks a package a with a single library. */
-  async function inspect(
-    code: string,
-    options: Parameters<typeof compile>[2] & {
-      dependencies?: Parameters<typeof inspectLibraries>[0]["dependencies"];
-    } = {},
+  /** Checks a package a with a single library, which is compiled already. */
+  async function inspectCompiled(
+    changes: Partial<Parameters<typeof inspectLibraries>[0]> = {},
   ): Promise<LibraryReport> {
-    await compile("liba.1.dylib", code, options);
-    const dependencies = options.dependencies ?? {};
+    const dependencies = changes.dependencies ?? {};
     return inspectLibraries({
       root,
       recipe: makeRecipe("a", {
@@ -78,7 +74,24 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
       toolchain,
       dependencies,
       temporaryDirectory: work,
+      ...changes,
     });
+  }
+
+  /** Compiles and checks a package a with a single library. */
+  async function inspect(
+    code: string,
+    {
+      flags,
+      target: otherTarget,
+      ...changes
+    }: Parameters<typeof compile>[2] & Parameters<typeof inspectCompiled>[0] = {},
+  ): Promise<LibraryReport> {
+    await compile("liba.1.dylib", code, {
+      ...(flags ? { flags } : {}),
+      ...(otherTarget ? { target: otherTarget } : {}),
+    });
+    return inspectCompiled(changes);
   }
 
   describe("availability of system functions", () => {
@@ -124,9 +137,61 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
 
     test("ignores the suffix that Intel symbols can have", async () => {
       const check = (symbol: string) =>
-        checkAvailability(toolchain, arch, target, [{ symbol, library: "libSystem" }], work);
+        checkAvailability(toolchain, arch, target, [{ symbol, library: "libSystem" }], [], work);
       expect(await check("_opendir$INODE64")).toEqual([]);
       expect(await check("_strchrnul$INODE64")).toHaveLength(1);
+    });
+
+    test("knows the headers of the system libraries that the recipe declares", async () => {
+      const inspectIconv = (headers: string[]) =>
+        inspect("#include <iconv.h>\nint a(iconv_t i) { return iconv_close(i); }\n", {
+          flags: ["-liconv"],
+          recipe: makeRecipe("a", {
+            systemLibraries: [{ path: "/usr/lib/libiconv.2.dylib", headers }],
+          }),
+        });
+      expect((await inspectIconv(["iconv.h"])).problems).toEqual([]);
+      expect((await inspectIconv([])).problems).toEqual([
+        "liba.1.dylib: no header of the check declares _iconv_close from /usr/lib/libiconv.2.dylib",
+      ]);
+    });
+
+    test.each([
+      ["chained fixups", "-Wl,-fixup_chains"],
+      ["the older format", "-Wl,-no_fixup_chains"],
+    ])("rejects a binding that strip removed from the symbol table, with %s", async (_, flag) => {
+      const file = await compile(
+        "liba.1.dylib",
+        `${ownPrototype}char *(*pointer)(const char *, int) = strchrnul;
+        char *a(const char *s) { return pointer(s, 1); }`,
+        { flags: [flag, "-Wno-unguarded-availability-new"] },
+      );
+      const exports = join(work, "exports.txt");
+      await Bun.write(exports, "_a\n");
+      await capture(["strip", "-s", exports, file], { env: toolchain.env });
+      await capture(["codesign", "--force", "--sign", "-", file], { env: toolchain.env });
+      expect((await inspectCompiled()).problems).toEqual([
+        "liba.1.dylib: binds _strchrnul, which its symbol table does not have",
+      ]);
+    });
+
+    test("stops if dyld_info does not list the imports", async () => {
+      await compile("liba.1.dylib", 'int puts(const char *);\nint a(void) { return puts(""); }\n');
+      for (const [output, message] of [
+        [
+          "-fixups:\n segment section address type target",
+          "imports symbols, but dyld_info lists none",
+        ],
+        ["-fixups:\n segment section address type target\n unknown", "cannot understand"],
+        ["another format", "cannot understand"],
+      ] as const) {
+        await writeFiles(work, { "bin/dyld_info": `#!/bin/sh\ncat <<'E'\n${output}\nE\n` });
+        await capture(["/bin/chmod", "+x", join(work, "bin/dyld_info")]);
+        const env = { ...toolchain.env, PATH: `${work}/bin:${toolchain.env.PATH}` };
+        await expect(inspectCompiled({ toolchain: { ...toolchain, env } })).rejects.toThrow(
+          message,
+        );
+      }
     });
 
     test("rejects a symbol that any library could provide", async () => {
@@ -185,9 +250,9 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
       ]);
     });
 
-    test("rejects another deployment target", async () => {
-      const { problems } = await inspect(code, { target: "13.0" });
-      expect(problems).toEqual(["liba.1.dylib: needs macOS 13.0, not 12.0"]);
+    test.each(["13.0", "12.0.1"])("rejects the deployment target %s", async (other) => {
+      const { problems } = await inspect(code, { target: other });
+      expect(problems).toEqual([`liba.1.dylib: needs macOS ${other}, not 12.0`]);
     });
 
     test("rejects a change after the signature", async () => {
@@ -195,15 +260,7 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
       await capture(["install_name_tool", "-add_rpath", "/other", file], {
         env: toolchain.env,
       });
-      const { problems } = await inspectLibraries({
-        root,
-        recipe: makeRecipe("a"),
-        arch,
-        deploymentTarget: target,
-        toolchain,
-        dependencies: {},
-        temporaryDirectory: work,
-      });
+      const { problems } = await inspectCompiled();
       expect(problems).toEqual([
         "liba.1.dylib: has the rpaths [@loader_path, /other]",
         expect.stringContaining("liba.1.dylib: bad signature"),
@@ -211,20 +268,91 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
     });
   });
 
+  describe("files", () => {
+    let prefix: string;
+    let source: string;
+    beforeEach(async () => {
+      prefix = join(work, "prefix");
+      source = join(work, "source");
+      root = join(work, "collected");
+      await writeFiles(prefix, { "lib/liba.1.dylib": "library", "include/a.h": "" });
+      await writeFiles(source, { LICENSE: "own", "third_party/LICENSE": "other" });
+    });
+
+    test("ships the files that links inside of the build lead to", async () => {
+      await writeFiles(prefix, { "lib/liba.1.2.dylib": "library 1.2" });
+      await rm(join(prefix, "lib/liba.1.dylib"));
+      await symlink("liba.1.2.dylib", join(prefix, "lib/liba.1.dylib"));
+      await symlink("LICENSE", join(source, "COPYING"));
+      await collectFiles(makeRecipe("a", { licenses: ["COPYING"] }), source, prefix, root);
+      expect(await Bun.file(join(root, "lib/liba.1.dylib")).text()).toBe("library 1.2");
+      expect(await Bun.file(join(root, "share/licenses/a/COPYING")).text()).toBe("own");
+    });
+
+    test("does not follow a link of a library or a license out of the build", async () => {
+      // The name of this directory only begins like the one of the build.
+      const outside = `${prefix}-other/file`;
+      await Bun.write(outside, "foreign");
+      const collect = () => collectFiles(makeRecipe("a"), source, prefix, root);
+
+      await rm(join(prefix, "lib/liba.1.dylib"));
+      await symlink(outside, join(prefix, "lib/liba.1.dylib"));
+      await expect(collect()).rejects.toThrow(`leads to ${outside}, outside of ${prefix}`);
+
+      await rm(join(prefix, "lib/liba.1.dylib"));
+      await Bun.write(join(prefix, "lib/liba.1.dylib"), "library");
+      await rm(join(source, "LICENSE"));
+      await symlink(outside, join(source, "LICENSE"));
+      await expect(collect()).rejects.toThrow(`leads to ${outside}, outside of ${source}`);
+    });
+
+    test("ships two licenses with the same name", async () => {
+      const recipe = makeRecipe("a", { licenses: ["LICENSE", "third_party/LICENSE"] });
+      await collectFiles(recipe, source, prefix, root);
+      const licenses = join(root, "share/licenses/a");
+      expect(await Bun.file(join(licenses, "LICENSE")).text()).toBe("own");
+      expect(await Bun.file(join(licenses, "third_party/LICENSE")).text()).toBe("other");
+      expect(await checkFiles(recipe, root, [work])).toEqual([]);
+    });
+
+    test("rejects absolute paths in .pc files, but not the slashes of other text", async () => {
+      const recipe = makeRecipe("a", { pkgConfig: ["a.pc"] });
+      await writeFiles(prefix, {
+        "lib/pkgconfig/a.pc": `prefix=\${pcfiledir}/../..
+includedir=\${prefix}/include
+sysconfdir=/etc
+Description: input/output and TCP/IP
+URL: https://example.org/a
+Libs: -L\${prefix}/lib -L/opt/x/lib -Wl,-rpath,/opt/y/lib -la
+Cflags: -I\${includedir} -isystem /usr/include
+`,
+      });
+      await collectFiles(recipe, source, prefix, root);
+      expect(await checkFiles(recipe, root, [work])).toEqual(
+        ["/etc", "/opt/x/lib", "/opt/y/lib", "/usr/include"].map(
+          (path) => `lib/pkgconfig/a.pc contains the absolute path ${path}`,
+        ),
+      );
+    });
+  });
+
   test("rejects leaked paths, foreign links, and undeclared files", async () => {
     await compile("liba.1.dylib", `const char *a(void) { return "${work}/prefix/share"; }\n`);
     await writeFiles(root, {
       "include/a.h": "// /opt/homebrew/include\n",
+      "include/a/sdk.h": "// /Xcode/SDK/usr/include\n",
       "include/extra.h": "",
       "share/licenses/a/LICENSE": "",
     });
     await symlink("/usr/lib/libz.dylib", join(root, "lib/liba.dylib"));
     const recipe = makeRecipe("a", {
       libraries: [{ file: "liba.1.dylib", links: ["liba.dylib"] }],
+      headers: ["a", "a.h"],
       pkgConfig: ["a.pc"],
     });
-    expect(await checkFiles(recipe, root, work)).toEqual([
+    expect(await checkFiles(recipe, root, [work, "/Xcode/SDK"])).toEqual([
       "include/a.h contains /opt/homebrew",
+      "include/a/sdk.h contains /Xcode/SDK",
       "include/extra.h is not declared",
       `lib/liba.1.dylib contains ${work}`,
       "lib/liba.dylib links to /usr/lib/libz.dylib, outside of the package",
@@ -276,7 +404,13 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
     test("denies Homebrew and other packages", async () => {
       // No machine has all of these, so this reads the rules instead.
       const profile = (await sandbox(work, "/Xcode")).at(-1);
-      for (const path of ["/opt/homebrew", "/usr/local", "/opt/local", "/nix"]) {
+      for (const path of [
+        "/opt/homebrew",
+        "/usr/local",
+        "/opt/local",
+        "/nix",
+        "/Library/Frameworks",
+      ]) {
         expect(profile).toContain(`(subpath "${path}")`);
       }
       // Every Mac has this directory.

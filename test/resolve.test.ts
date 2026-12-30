@@ -1,12 +1,12 @@
 import { beforeEach, expect, test } from "bun:test";
-import { mkdir } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { sha256 } from "../src/files.ts";
 import { formatManifest, type Manifest } from "../src/manifest.ts";
 import { type Recipe, recipeDigests, releaseTag } from "../src/recipe.ts";
 import { checksumFile } from "../src/release.ts";
 import { type Builder, type Package, resolve } from "../src/resolve.ts";
-import { addEntry } from "../src/store.ts";
+import { addEntry, buildCodeFiles } from "../src/store.ts";
 import {
   archiveText,
   FakeGitHub,
@@ -22,6 +22,8 @@ let github: FakeGitHub;
 let built: string[];
 let warnings: string[];
 let sdk: string;
+/** Each build gives another archive, as real ones can. */
+let archiveContent: () => string;
 let registry: Record<string, Recipe>;
 
 beforeEach(async () => {
@@ -29,13 +31,14 @@ beforeEach(async () => {
   await writeFiles(root, {
     "recipes/a/recipe.ts": "a",
     "recipes/b/recipe.ts": "b",
-    "src/build/build.ts": "build",
+    "src/build/build.ts": 'import { parse } from "../manifest.ts";\nparse();',
     "src/manifest.ts": "manifest",
   });
   github = new FakeGitHub();
   built = [];
   warnings = [];
   sdk = "26.5";
+  archiveContent = () => crypto.randomUUID();
   registry = {
     a: makeRecipe("a"),
     b: makeRecipe("b", { runtimeDependencies: ["a"] }),
@@ -47,9 +50,10 @@ async function finishBuild(
   recipe: Recipe,
   work: string,
   content: string,
+  key: string,
   dependencies: readonly Manifest[] = [],
 ): Promise<string> {
-  const manifest = makeManifest(recipe, { platforms: [platform], dependencies });
+  const manifest = makeManifest(recipe, { platforms: [platform], key, dependencies });
   const { archive } = manifest.platforms[platform]!;
   archive.sha256 = sha256(content);
   const finished = join(work, "finished");
@@ -61,7 +65,6 @@ async function finishBuild(
   return finished;
 }
 
-/** Each build gives another archive, as real ones can. */
 const builder: Builder = {
   environment: async () => ({
     compiler: "clang",
@@ -69,12 +72,13 @@ const builder: Builder = {
     sdk,
     hostTools: {},
   }),
-  build: async ({ recipe, inputs, work }) => {
+  build: async ({ recipe, inputs, key, work }) => {
     built.push(recipe.name);
     return finishBuild(
       recipe,
       work,
-      crypto.randomUUID(),
+      archiveContent(),
+      key,
       inputs.map(({ manifest }) => manifest),
     );
   },
@@ -149,6 +153,24 @@ test.each(["src/build/build.ts", "src/manifest.ts"])(
   },
 );
 
+test("the code of a build is what its entry point imports", async () => {
+  const files = await buildCodeFiles(join(import.meta.dir, ".."));
+  expect(files).toContain("src/build/macos/macho.ts");
+  expect(files).toContain("src/files.ts");
+  // Only a type comes from here.
+  expect(files).not.toContain("src/resolve.ts");
+  expect(files).not.toContain("src/publish.ts");
+});
+
+test("another release of a dependency rebuilds the dependent, even with the same archive", async () => {
+  archiveContent = () => "always the same";
+  await run();
+  registry["a"] = makeRecipe("a", { revision: 2 });
+  const [, b] = await run();
+  expect(built).toEqual(["a", "b", "a", "b"]);
+  expect(b!.manifest.platforms[platform]!.dependencies).toMatchObject([{ tag: "a-1.0-r2" }]);
+});
+
 test("another SDK rebuilds everything that is not published", async () => {
   await publishRelease("a");
   await run();
@@ -156,22 +178,35 @@ test("another SDK rebuilds everything that is not published", async () => {
   expect(await states()).toEqual(["a published", "b built"]);
 });
 
-test("a damaged entry of the store is built again", async () => {
+test.each<[string, (entry: string, archive: string) => Promise<unknown>]>([
+  ["another archive", (entry, archive) => Bun.write(join(entry, archive), "damaged")],
+  ["no manifest", (entry) => rm(join(entry, "manifest.json"))],
+  [
+    "the build of another key",
+    async (entry) => {
+      sdk = "27.0";
+      const [other] = await run(["a"]);
+      sdk = "26.5";
+      await rm(entry, { recursive: true });
+      await cp(other!.directory, entry, { recursive: true });
+    },
+  ],
+])("an entry of the store with %s is built again", async (_, damage) => {
   const [a] = await run(["a"]);
-  const { file } = a!.manifest.platforms[platform]!.archive;
-  await Bun.write(join(a!.directory, file), "damaged");
+  await damage(a!.directory, a!.manifest.platforms[platform]!.archive.file);
   expect(await states(["a"])).toEqual(["a built"]);
   expect(await states(["a"])).toEqual(["a reused"]);
 });
 
 test("the first of two builds with the same key stays", async () => {
+  const key = sha256("key");
   const entry = join(root, "store/a-key");
   const [first, second] = await Promise.all(
-    ["first", "second"].map((text) => finishBuild(registry["a"]!, join(root, text), text)),
+    ["first", "second"].map((text) => finishBuild(registry["a"]!, join(root, text), text, key)),
   );
   await mkdir(join(root, "store"));
-  const stored = await addEntry(first!, entry);
-  expect(await addEntry(second!, entry)).toEqual(stored);
+  const stored = await addEntry(first!, entry, key, platform);
+  expect(await addEntry(second!, entry, key, platform)).toEqual(stored);
   expect(stored.platforms[platform]!.archive.sha256).toBe(sha256("first"));
 });
 

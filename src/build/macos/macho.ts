@@ -1,3 +1,5 @@
+import { capture } from "../run.ts";
+
 // Reads the parts of Mach-O files that the checks need. The symbol table names
 // the exact library of each import, which the output of nm shortens.
 
@@ -12,6 +14,7 @@ export interface MachO {
   loads: { path: string; compatibilityVersion: string }[];
   rpaths: string[];
   platform: number | undefined;
+  /** Such as 12.0, or 12.0.1 if the third number is not 0. */
   minimumOs: string | undefined;
   exports: string[];
   imports: {
@@ -54,9 +57,9 @@ export async function readMachO(file: string): Promise<MachO> {
   const u32 = (offset: number) => view.getUint32(offset, true);
   const text = (offset: number) =>
     new TextDecoder().decode(bytes.subarray(offset, bytes.indexOf(0, offset)));
-  const version = (offset: number, parts: 2 | 3) => {
+  const version = (offset: number) => {
     const value = u32(offset);
-    return [value >>> 16, (value >>> 8) & 0xff, value & 0xff].slice(0, parts).join(".");
+    return [value >>> 16, (value >>> 8) & 0xff, value & 0xff].join(".");
   };
 
   // Only 64-bit files for one architecture. Universal files begin differently.
@@ -85,8 +88,8 @@ export async function readMachO(file: string): Promise<MachO> {
     switch (u32(offset)) {
       case command.idDylib:
         result.installName = string();
-        result.currentVersion = version(offset + 16, 3);
-        result.compatibilityVersion = version(offset + 20, 3);
+        result.currentVersion = version(offset + 16);
+        result.compatibilityVersion = version(offset + 20);
         break;
       case command.loadDylib:
       case command.loadWeakDylib:
@@ -95,7 +98,7 @@ export async function readMachO(file: string): Promise<MachO> {
       case command.loadUpwardDylib:
         result.loads.push({
           path: string(),
-          compatibilityVersion: version(offset + 20, 3),
+          compatibilityVersion: version(offset + 20),
         });
         break;
       case command.rpath:
@@ -103,7 +106,7 @@ export async function readMachO(file: string): Promise<MachO> {
         break;
       case command.buildVersion:
         result.platform = u32(offset + 8);
-        result.minimumOs = version(offset + 12, 2);
+        result.minimumOs = version(offset + 12).replace(/\.0$/, "");
         break;
       case command.symbolTable:
         symbolTable = offset;
@@ -137,4 +140,35 @@ export async function readMachO(file: string): Promise<MachO> {
   }
   result.exports.sort();
   return result;
+}
+
+/**
+ * The symbols that the dynamic linker binds when it loads the file. Tools such as
+ * strip can remove an import from the symbol table while its binding stays.
+ *
+ * This reads the fixups, because `dyld_info -imports` takes the imports of older
+ * formats from the symbol table too.
+ */
+export async function readBindings(
+  file: string,
+  env: Readonly<Record<string, string>>,
+): Promise<Set<string>> {
+  const output = await capture(["dyld_info", "-fixups", file], { env });
+  const fail = (text: string): never => {
+    throw new Error(`cannot understand what dyld_info says about ${file}: ${text}`);
+  };
+  const [, columns, ...lines] = output.slice(output.indexOf("-fixups:")).split("\n");
+  if (columns?.trim().split(/\s+/).join(" ") !== "segment section address type target") {
+    fail(output);
+  }
+  const symbols = new Set<string>();
+  for (const line of lines) {
+    // For example: __DATA __data 0x00004000 bind libSystem/_puts [weak-import]
+    const [, type, target] = /^\s+\S+\s+\S+\s+0x[0-9A-Fa-f]+\s+(\S+)\s+(\S.*)$/.exec(line) ?? [];
+    if (type?.endsWith("rebase")) continue;
+    const [, symbol] = /^[^/]+\/(\S+)/.exec(target ?? "") ?? [];
+    if (!type?.endsWith("bind") || !symbol) return fail(line);
+    symbols.add(symbol);
+  }
+  return symbols;
 }

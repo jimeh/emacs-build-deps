@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 
 /** Where other software lives that a build could find by accident. */
-const foreign = ["/opt/homebrew", "/usr/local", "/opt/local", "/nix"];
+const foreign = ["/opt/homebrew", "/usr/local", "/opt/local", "/nix", "/Library/Frameworks"];
 
 /**
  * Returns the command that runs another one without network, without access to

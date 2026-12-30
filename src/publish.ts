@@ -9,9 +9,10 @@ import { assetProblems, type Digests, releaseAssets, requireImmutable } from "./
  * Publishes the releases in an assembled directory, dependencies first. It can
  * run again after a failure. docs/releasing.md describes the rules.
  *
- * A dry run reads the same and writes nothing. It also runs for pull requests, so
- * it only reports a commit that is not main, and counts the releases that it would
- * have published as published.
+ * A dry run writes nothing, and does not look for drafts. It also runs for pull
+ * requests and local builds, so it only reports a commit that is not main and
+ * uncommitted changes, and counts the releases that it would have published as
+ * published.
  */
 export async function publish(options: {
   github: GitHub;
@@ -23,7 +24,7 @@ export async function publish(options: {
   const set = Bun.file(join(directory, "set.json"));
   const { tags } = setSchema.parse(await set.json());
   if (dryRun) {
-    log("dry run: nothing is written. A token without write access sees no drafts.");
+    log("dry run: nothing is written, and drafts are not checked.");
   }
 
   /** The assets of the releases that are published by now. */
@@ -34,12 +35,14 @@ export async function publish(options: {
     const fail = (text: string): never => {
       throw new Error(`${tag} ${text}`);
     };
-    const checkMain = async ({ commit }: Manifest) => {
-      const main = await github.commitOf("heads/main");
-      if (main === commit) return;
-      const problem = `is from ${commit}, but main is at ${main}`;
+    /** Reports what stops a real run, and lets a dry run continue. */
+    const refuse = (problem: string) => {
       if (!dryRun) fail(problem);
       log(`${tag} ${problem}, so it could not be published`);
+    };
+    const checkMain = async ({ commit }: Manifest) => {
+      const main = await github.commitOf("heads/main");
+      if (main !== commit) refuse(`is from ${commit}, but main is at ${main}`);
     };
     const checkTag = async ({ commit }: Manifest) => {
       const found = await github.commitOf(`tags/${tag}`);
@@ -68,15 +71,15 @@ export async function publish(options: {
     }
 
     await checkDirectory(files, expected);
+    const builds = Object.values(manifest.platforms).map(({ build }) => build.commit);
+    const uncommitted = [manifest.commit, ...builds].find((commit) => commit.endsWith("-dirty"));
+    if (uncommitted) refuse(`has uncommitted changes from ${uncommitted}`);
     await checkMain(manifest);
     if (await github.commitOf(`tags/${tag}`)) {
       fail(
         "has a tag, but no published release. GitHub does not allow the tag of a deleted immutable release again, so raise the revision",
       );
     }
-    releases ??= await github.listReleases();
-    const drafts = releases.filter((r) => r.draft && r.tag_name === tag);
-    if (drafts.length > 1) fail("has more than one draft. Delete them");
     for (const { dependencies } of Object.values(manifest.platforms)) {
       for (const { tag: dependency, archiveSha256 } of dependencies) {
         const assets = published.get(dependency);
@@ -93,6 +96,9 @@ export async function publish(options: {
       continue;
     }
 
+    releases ??= await github.listReleases();
+    const drafts = releases.filter((r) => r.draft && r.tag_name === tag);
+    if (drafts.length > 1) fail("has more than one draft. Delete them");
     const draft = await github.saveDraft(drafts[0]?.id, {
       tag,
       commit: manifest.commit,

@@ -52,6 +52,9 @@ mise run build zlib  # build one package, and what it depends on
 mise run test        # use the archives of the last build
 ```
 
+The test needs the archives of all packages, so run `mise run build` without names directly
+before it.
+
 A build asks GitHub which packages are published. Set `GH_TOKEN` if GitHub rejects this
 because of its rate limit. `BUILD_JOBS` limits the processors.
 

@@ -49,12 +49,13 @@ check() {
   fi
 }
 
-# Checks that the last run of NAME loaded LIBRARY from the prefix.
+# Checks that the last run of NAME loaded LIBRARY from the prefix. macOS can load
+# its own copy too, because some of its frameworks need one.
 loaded() {
   local log="$work/$1.log" library="$2" paths
-  # Every line ends with the path of a library.
+  # Only the lines that end with a path are about loading a file.
   paths="$(sed -n "s|^.* \(/.*/$library\)\$|\1|p" "$log")"
-  if [[ "$paths" != "$prefix/lib/$library" ]]; then
+  if ! grep -Fxq "$prefix/lib/$library" <<<"$paths"; then
     echo "$1 did not load $library from $prefix/lib:" >&2
     cat "$log" >&2
     exit 1

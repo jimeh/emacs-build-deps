@@ -8,7 +8,7 @@ import {
   stat,
   symlink,
 } from "node:fs/promises";
-import { basename, dirname, join, posix } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { compare, listFiles } from "../files.ts";
 import type { Recipe } from "../recipe.ts";
 
@@ -19,7 +19,7 @@ const pkgConfigDirectory = "lib/pkgconfig";
 type Shipped = Pick<Recipe, "name" | "licenses" | "libraries" | "headers" | "pkgConfig">;
 
 export function licenseFiles(recipe: Shipped): string[] {
-  return recipe.licenses.map((file) => `share/licenses/${recipe.name}/${basename(file)}`);
+  return recipe.licenses.map((file) => `share/licenses/${recipe.name}/${file}`);
 }
 
 /** Copies what the recipe declares, and nothing else, into an empty root. */
@@ -36,16 +36,23 @@ export async function collectFiles(
     ) || recipe.pkgConfig.some((name) => file === `${pkgConfigDirectory}/${name}`);
 
   for (const file of installed.filter(isDeclared)) {
-    await copy(join(prefix, file), join(root, file));
+    const from = join(prefix, file);
+    const to = join(root, file);
+    const target = await readlink(from).catch(() => undefined);
+    if (target === undefined) {
+      await copy(from, prefix, to);
+    } else {
+      await mkdir(dirname(to), { recursive: true });
+      await symlink(target, to);
+    }
   }
   for (const { file, links } of recipe.libraries) {
     // Upstream may use this name for a link to a file with the full version.
-    const library = await realpath(join(prefix, "lib", file));
-    await copy(library, join(root, "lib", file), 0o755);
+    await copy(join(prefix, "lib", file), prefix, join(root, "lib", file), 0o755);
     for (const link of links) await symlink(file, join(root, "lib", link));
   }
   for (const [i, target] of licenseFiles(recipe).entries()) {
-    await copy(join(source, recipe.licenses[i]!), join(root, target));
+    await copy(join(source, recipe.licenses[i]!), source, join(root, target));
   }
 
   const shipped = new Set(await listFiles(root));
@@ -53,14 +60,19 @@ export async function collectFiles(
   if (omitted.length > 0) console.log(`not shipped: ${omitted.join(" ")}`);
 }
 
-async function copy(from: string, to: string, mode = 0o644): Promise<void> {
-  await mkdir(dirname(to), { recursive: true });
-  const target = await readlink(from).catch(() => undefined);
-  if (target !== undefined) {
-    await symlink(target, to);
-    return;
+/**
+ * Copies a file, or the file that a link leads to. This runs outside of the
+ * sandbox, so it must not follow a link out of the directory of the build.
+ */
+async function copy(from: string, directory: string, to: string, mode = 0o644): Promise<void> {
+  const file = await realpath(from);
+  const inside = relative(await realpath(directory), file);
+  if (isAbsolute(inside) || inside.split(sep)[0] === "..") {
+    throw new Error(`${from} leads to ${file}, outside of ${directory}`);
   }
-  await copyFile(from, to);
+  if (!(await stat(file)).isFile()) throw new Error(`${from} is not a regular file`);
+  await mkdir(dirname(to), { recursive: true });
+  await copyFile(file, to);
   await chmod(to, mode);
 }
 
@@ -78,7 +90,7 @@ export async function relocatePkgConfig(
     if (!text.startsWith(line)) {
       throw new Error(`${name} does not begin with ${line.trim()}`);
     }
-    // Any other absolute path stays, and the check of leaked paths finds it.
+    // Any other absolute path stays, and checkFiles rejects it.
     await Bun.write(file, `prefix=\${pcfiledir}/../..\n${text.slice(line.length)}`);
   }
 }
@@ -90,11 +102,16 @@ async function isLink(file: string): Promise<boolean> {
   );
 }
 
+// An absolute path at the start of a word, after a separator, or after a flag
+// such as -I. The slashes of a URL do not count.
+const absolutePath = /(?:^|[\s"'=,;(]|:(?!\/\/))(?:-[A-Za-z]+)?(\/+[^\s/][^\s"',;)]*)/gm;
+
 /** Checks the names and links of the files, and paths inside them. */
 export async function checkFiles(
   recipe: Shipped,
   root: string,
-  workDirectory: string,
+  /** Directories of the build that no file may mention. */
+  buildDirectories: readonly string[],
 ): Promise<string[]> {
   const problems: string[] = [];
   const files = await listFiles(root);
@@ -122,7 +139,7 @@ export async function checkFiles(
   }
 
   const leaks = [
-    workDirectory,
+    ...buildDirectories,
     "/opt/homebrew",
     "/usr/local/Cellar",
     "/usr/local/opt",
@@ -144,6 +161,11 @@ export async function checkFiles(
     const content = Buffer.from(await Bun.file(path).arrayBuffer());
     for (const leak of leaks) {
       if (content.includes(leak)) problems.push(`${file} contains ${leak}`);
+    }
+    if (file.endsWith(".pc")) {
+      for (const [, absolute] of content.toString().matchAll(absolutePath)) {
+        problems.push(`${file} contains the absolute path ${absolute}`);
+      }
     }
   }
   return problems.toSorted(compare);

@@ -31,10 +31,13 @@ Every run of CI builds the packages, tests them, and prints what a release would
 "Print what a release would do" in the job `assemble` has the output. It makes the same
 checks as a real release, with three differences:
 
-- It reports that the commit is not the newest one of `main`, and continues. For a pull
-  request this is always so.
+- It reports that the commit is not the newest one of `main`, or that a build has uncommitted
+  changes, and continues. For a pull request the first is always so.
 - It counts packages as published that the same run would publish earlier.
-- It cannot see drafts, because its token can only read.
+- It does not look for drafts, because the token of that step could not see them.
+
+`mise run publish` does the same for a local `dist`, and publishes nothing. Only the release
+workflow passes the option `--write`, which is refused outside of GitHub Actions.
 
 To run the release workflow itself without publishing, start it without the option:
 

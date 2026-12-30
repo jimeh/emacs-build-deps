@@ -34,8 +34,11 @@ export interface Recipe<Id extends string = string> {
   buildDependencies: readonly Id[];
   /** Packages whose libraries the result loads. */
   runtimeDependencies: readonly Id[];
-  /** Paths of system libraries that the result may load besides libSystem. */
-  systemLibraries: readonly string[];
+  /**
+   * System libraries that the result may load besides libSystem, and the headers
+   * that declare what it uses from them.
+   */
+  systemLibraries: readonly { path: string; headers: readonly string[] }[];
   libraries: readonly Library[];
   /** What to ship from include/: files, links, or whole directories. */
   headers: readonly string[];

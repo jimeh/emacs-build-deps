@@ -4,7 +4,7 @@ import { z } from "zod";
 import { canonicalJson, listFiles, sha256File } from "./files.ts";
 import { inOrder } from "./graph.ts";
 import { formatManifest, type Manifest, parseManifest } from "./manifest.ts";
-import { type Platform, platforms, type Registry } from "./recipe.ts";
+import { type Platform, platforms, recipeDigests, type Registry, releaseTag } from "./recipe.ts";
 import { checksumFile, formatChecksums, releaseAssets } from "./release.ts";
 import type { Package } from "./resolve.ts";
 import { checkSet } from "./set.ts";
@@ -113,9 +113,14 @@ function mergeManifests(manifests: readonly Manifest[], commit: string): Manifes
   };
 }
 
-/** Merges the build sets of all platforms into complete releases. */
+/**
+ * Merges the build sets of all platforms into complete releases. The builds can
+ * be from another state of the repository, so they must match the recipes.
+ */
 export async function assemble(options: {
   registry: Registry;
+  /** The root of this repository. */
+  root: string;
   /** Has the output of writeBuildSet for each platform. */
   builds: string;
   output: string;
@@ -142,8 +147,14 @@ export async function assemble(options: {
       if (!entry) throw new Error(`${platform} has no ${recipe.name}`);
       return { ...entry, directory: join(builds, platform, entry.tag) };
     });
-    const { tag, state } = entries[0]!;
-    if (entries.some((e) => e.tag !== tag || e.state !== state)) {
+    const tag = releaseTag(recipe);
+    for (const entry of entries) {
+      if (entry.tag !== tag) {
+        throw new Error(`the builds have ${entry.tag}, but the recipe is ${tag}. Run them again`);
+      }
+    }
+    const { state } = entries[0]!;
+    if (entries.some((e) => e.state !== state)) {
       throw new Error(
         `the platforms do not agree on ${tag}, perhaps because it was just published. Run the builds again`,
       );
@@ -159,6 +170,25 @@ export async function assemble(options: {
       state === "published"
         ? parseManifest(texts[0]!)
         : mergeManifests(texts.map(parseManifest), options.commit);
+    // Another text of a published recipe is allowed, and the build warned about it.
+    const digests = await recipeDigests(recipe, join(options.root, "recipes", recipe.name));
+    if (
+      manifest.recipe.data !== digests.data ||
+      (state === "new" && manifest.recipe.text !== digests.text)
+    ) {
+      throw new Error(`the builds of ${tag} are from another recipe. Run them again`);
+    }
+    if (state === "new") {
+      for (const platform of recipe.platforms) {
+        const target = manifest.platforms[platform]?.deploymentTarget;
+        const wanted = options.deploymentTargets[platform];
+        if (target !== wanted) {
+          throw new Error(
+            `${tag} has the deployment target ${target} for ${platform}, not ${wanted}. Run the builds again`,
+          );
+        }
+      }
+    }
     const text = state === "published" ? texts[0]! : formatManifest(manifest);
     const expected = releaseAssets(manifest, text);
 

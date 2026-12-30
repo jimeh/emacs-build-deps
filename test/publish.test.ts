@@ -77,7 +77,7 @@ test("a dry run on another commit reports what a real run refuses", async () => 
   await run(true);
   // b needs a, which only this run would publish.
   expect(output).toEqual([
-    expect.stringContaining("sees no drafts"),
+    expect.stringContaining("nothing is written"),
     expect.stringContaining(`a-1.0-r1 is from ${"a".repeat(40)}`),
     expect.stringContaining("would publish a-1.0-r1 with SHA256SUMS, "),
     expect.stringContaining("b-1.0-r1 is from"),
@@ -85,6 +85,29 @@ test("a dry run on another commit reports what a real run refuses", async () => 
   ]);
   await expect(run()).rejects.toThrow("but main is at cccc");
   expect(github.writes).toEqual([]);
+});
+
+test("does not publish a build of uncommitted changes", async () => {
+  const manifest = makeManifest(a, { buildCommit: `${"b".repeat(40)}-dirty` });
+  const text = formatManifest(manifest);
+  await writeFiles(join(dist, "a-1.0-r1"), {
+    "manifest.json": text,
+    SHA256SUMS: checksumFile(manifest, text),
+  });
+  const problem = `a-1.0-r1 has uncommitted changes from ${"b".repeat(40)}-dirty`;
+  await run(true);
+  expect(output).toContainEqual(expect.stringContaining(problem));
+  await expect(run()).rejects.toThrow(problem);
+  expect(github.writes).toEqual([]);
+});
+
+test("a dry run does not look for drafts", async () => {
+  github.listReleases = async () => {
+    throw new Error("listed the releases");
+  };
+  await run(true);
+  expect(output.at(-1)).toContain("would publish b-1.0-r1");
+  await expect(run()).rejects.toThrow("listed the releases");
 });
 
 test("does not publish what needs an unpublished release", async () => {
@@ -171,6 +194,14 @@ test.each<[string, () => void, string]>([
     "a release that is not immutable",
     () => github.addRelease("a-1.0-r1", filesOf("a"), { immutable: false }),
     "a-1.0-r1 is published, but not immutable",
+  ],
+  [
+    "a tag at another commit",
+    () => {
+      github.addRelease("a-1.0-r1", filesOf("a"));
+      github.tags.set("a-1.0-r1", "c".repeat(40));
+    },
+    `a-1.0-r1 is published, but its tag is at ${"c".repeat(40)}`,
   ],
 ])("stops at %s", async (_, prepare, message) => {
   prepare();

@@ -15,6 +15,8 @@ import {
 
 const directories: string[] = [];
 
+// bunfig.toml loads this file first. Otherwise the hook would only run for the
+// first test file that imports it.
 afterEach(async () => {
   for (const directory of directories.splice(0)) {
     await rm(directory, { recursive: true, force: true });
@@ -64,7 +66,9 @@ export function makeManifest(
     platforms?: readonly Platform[];
     dependencies?: readonly Manifest[];
     commit?: string;
+    buildCommit?: string;
     recipe?: Manifest["recipe"];
+    key?: string;
     xcode?: string;
   } = {},
 ): Manifest {
@@ -121,8 +125,8 @@ export function makeManifest(
             },
             deploymentTarget: "12.0",
             build: {
-              key: sha256(`${tag} ${platform}`),
-              commit,
+              key: options.key ?? sha256(`${tag} ${platform}`),
+              commit: options.buildCommit ?? commit,
               compiler: "clang",
               xcode: options.xcode ?? "26.6",
               sdk: "26.5",

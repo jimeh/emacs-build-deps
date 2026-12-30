@@ -4,7 +4,7 @@ import type { Recipe } from "../../recipe.ts";
 import { compare } from "../../files.ts";
 import { attempt } from "../run.ts";
 import { checkAvailability, type SystemImport } from "./availability.ts";
-import { macosPlatform, readMachO } from "./macho.ts";
+import { macosPlatform, readBindings, readMachO } from "./macho.ts";
 import type { Toolchain } from "./toolchain.ts";
 
 const systemLibrary = "/usr/lib/libSystem.B.dylib";
@@ -56,7 +56,7 @@ export async function inspectLibraries(options: {
 }): Promise<LibraryReport> {
   const { recipe, arch, deploymentTarget, toolchain } = options;
   const report: LibraryReport = { problems: [], libraries: [], runtime: {} };
-  const system = new Set([systemLibrary, ...recipe.systemLibraries]);
+  const system = new Set([systemLibrary, ...recipe.systemLibraries.map(({ path }) => path)]);
   const own = new Set(recipe.libraries.map(({ file }) => installNameOf(file)));
   const providers = new Map(
     Object.entries(options.dependencies).flatMap(([name, libraries]) =>
@@ -102,6 +102,16 @@ export async function inspectLibraries(options: {
       }
     }
 
+    // The checks below, and the manifest, only know the symbol table.
+    const bindings = await readBindings(path, toolchain.env);
+    if (macho.imports.length > 0 && bindings.size === 0) {
+      throw new Error(`${file} imports symbols, but dyld_info lists none`);
+    }
+    const known = new Set([...macho.exports, ...macho.imports.map(({ symbol }) => symbol)]);
+    for (const symbol of bindings) {
+      if (!known.has(symbol)) fail(`binds ${symbol}, which its symbol table does not have`);
+    }
+
     const systemImports: SystemImport[] = [];
     for (const { symbol, library } of macho.imports) {
       if (typeof library !== "string") {
@@ -117,6 +127,7 @@ export async function inspectLibraries(options: {
       arch,
       deploymentTarget,
       systemImports,
+      recipe.systemLibraries.flatMap(({ headers }) => headers),
       options.temporaryDirectory,
     );
     unavailable.forEach(fail);

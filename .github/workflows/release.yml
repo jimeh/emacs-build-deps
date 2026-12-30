@@ -53,4 +53,4 @@ jobs:
           subject-checksums: dist/new-archives.sha256
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: mise run publish
+        run: mise run publish --write

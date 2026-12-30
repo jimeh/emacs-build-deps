@@ -44,7 +44,7 @@ depends = ["install"]
 run = "bun src/cli.ts assemble"
 
 [tasks.publish]
-description = "Publish dist, or with --dry-run only print what it would do"
+description = "Print what the release workflow would publish from dist"
 depends = ["install"]
 run = "bun src/cli.ts publish"
 

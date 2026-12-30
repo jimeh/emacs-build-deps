@@ -56,9 +56,10 @@ A package has three identities.
      of every package.
 3. **The build key**, for packages that are not published. It covers both digests of the
    recipe, the platform, the deployment target, the versions of Xcode, the SDK, and the
-   host tools, the files in `src/build` and `src/manifest.ts`, and the digests of the
-   archives that the build uses. `.build/store` has a directory for each key. If the key
-   is there, the build is reused.
+   host tools, the code of the build, and the tag and the archive digest of each package
+   that the build uses. The code of the build is `src/build/build.ts` with every file of
+   this repository that it imports while it runs. `.build/store` has a directory for each
+   key. If a complete build with that key is there, it is reused.
 
 So a new compiler leads to new builds of what is not published yet, and never touches a
 published package.
@@ -67,8 +68,9 @@ When two builds with the same key run at the same time, the first one that finis
 stays in the store, and the other one uses it. Two builds of the same source are not
 identical byte for byte, and dependents record the digest of the archive that they used.
 
-CI keeps the store of each platform in one cache entry. A pull request can read the cache
-of `main`, but `main` can never read the cache of a pull request.
+CI keeps the store of each platform in one cache entry. It saves the finished builds even
+if a later package fails, so that the next run does not build them again. A pull request
+can read the cache of `main`, but `main` can never read the cache of a pull request.
 
 ## When a package needs a new revision
 
@@ -125,8 +127,8 @@ else. Several measures prevent that:
   Xcode and the directories of the system.
 - Every command runs in `sandbox-exec`. It has no network. It can only write to its work
   directory and to devices. It cannot read files of the user or run their programs, and
-  the same goes for Homebrew, MacPorts, Nix, and `/usr/local`. If the sandbox does not
-  start, the build stops.
+  the same goes for Homebrew, MacPorts, Nix, `/usr/local`, and `/Library/Frameworks`. If
+  the sandbox does not start, the build stops.
 - The source is downloaded and compared with its checksum before the sandbox starts.
 - Builds are never cross-compiled. Each platform builds on its own hardware, so that the
   tests of the package run too.
@@ -142,13 +144,18 @@ content is hidden. If it then uses the file, the build fails.
 A build enters the store only after all of these:
 
 - The tests of the package itself pass.
-- The archive has exactly the declared files. Links stay inside the package.
-- No file contains the path of the work directory, Homebrew, MacPorts, or Nix.
+- The archive has exactly the declared files. Links stay inside the package, and every
+  file comes from the directory that the build installed into, or from the source.
+- No file contains the path of the work directory, Xcode, the SDK, Homebrew, MacPorts, or
+  Nix. A `.pc` file contains no absolute path at all.
 - Each library is for the right architecture, has exactly the configured deployment
   target, and has a valid signature. The signature is ad hoc, so it has no identity.
 - Each library loads only the system library, other libraries of the same package, and
   what the recipe declares. For example, libpng fails if it loads the zlib of macOS. A
   declared runtime dependency that is not loaded fails too.
+- The symbol table has every symbol that the dynamic linker binds. Tools such as `strip`
+  can remove an import from it while the binding stays, and then the other checks and the
+  manifest would miss the symbol. `dyld_info` of Xcode lists the bindings.
 - Each imported symbol names the library that it comes from. Some build tools leave this
   to the dynamic linker, and then any library in the process could provide it.
 - The oldest supported system has every function that the libraries import.
@@ -169,9 +176,11 @@ This has limits:
 
 - It also rejects a function that the code uses only after a check at run time, because
   the import looks the same. The recipe has to turn off that use.
-- A symbol that no header declares fails. A short list in
+- A symbol that no header declares fails. The check includes common headers, and the ones
+  that the recipe names for each of its `systemLibraries`. A short list in
   [`availability.ts`](../src/build/macos/availability.ts) has the exceptions that the
-  compiler and the linker add by themselves.
+  compiler and the linker add by themselves. More packages will need more of them, such as
+  `___strcpy_chk`. Before you add one, look up since when macOS has it.
 - It works for C names. The first package that imports C++ functions of the system needs
   another method for them.
 - It trusts Apple's headers, and it cannot see a function that changed its behavior.
@@ -211,7 +220,8 @@ small, but two builds do not give the same bytes.
    [`recipes/index.ts`](../recipes/index.ts). Start with `revision: 1`. Compare the checksum
    of the source with one that the project publishes somewhere else.
 2. Declare every library that it uses. Use a package of this repository if there is one, and
-   `systemLibraries` for a library that macOS has.
+   `systemLibraries` for a library that macOS has, with the headers that declare what the
+   package uses from it.
 3. Turn off optional features that Emacs does not need, and everything that configure would
    turn on only if it finds a library.
 4. Use `configureMake` for packages with a `configure` script, or call `run` for each
