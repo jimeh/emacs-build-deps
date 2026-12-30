@@ -1,0 +1,124 @@
+import { beforeEach, expect, test } from "bun:test";
+import { join } from "node:path";
+import { assemble, writeBuildSet } from "../src/assemble.ts";
+import { listFiles } from "../src/files.ts";
+import { formatManifest, type Manifest } from "../src/manifest.ts";
+import { type Platform, platforms, type Recipe } from "../src/recipe.ts";
+import type { Package } from "../src/resolve.ts";
+import {
+  archiveText,
+  makeManifest,
+  makeRecipe,
+  temporaryDirectory,
+  writeFiles,
+} from "./helpers.ts";
+
+const deploymentTargets = { "macos-arm64": "12.0", "macos-x86_64": "12.0" };
+const commit = "b".repeat(40);
+const recipes: Record<string, Recipe> = {
+  a: makeRecipe("a"),
+  b: makeRecipe("b", { runtimeDependencies: ["a"] }),
+};
+let root: string;
+
+beforeEach(async () => {
+  root = await temporaryDirectory();
+});
+
+/** Writes the output of a build job, where a can already be published. */
+async function build(
+  platform: Platform,
+  options: { state?: Package["state"]; xcode?: string } = {},
+): Promise<void> {
+  const state = options.state ?? "built";
+  const packages: Package[] = [];
+  const dependencies: Manifest[] = [];
+  for (const recipe of [recipes["a"]!, recipes["b"]!]) {
+    const isPublished = recipe.name === "a" && state === "published";
+    const manifest = makeManifest(recipe, {
+      platforms: isPublished ? platforms : [platform],
+      dependencies,
+      ...(options.xcode ? { xcode: options.xcode } : {}),
+    });
+    dependencies.push(manifest);
+    const directory = join(root, "store", platform, recipe.name);
+    await writeFiles(directory, {
+      "manifest.json": formatManifest(manifest),
+      [manifest.platforms[platform]!.archive.file]: archiveText(manifest.tag, platform),
+      ...(isPublished ? {} : { [manifest.source.file]: `source of ${recipe.name}` }),
+    });
+    packages.push({
+      recipe,
+      state: isPublished ? "published" : "built",
+      manifest,
+      directory,
+    });
+  }
+  await writeBuildSet(packages, root, join(root, "out", platform), platform, "12.0");
+}
+
+async function run(): Promise<string[]> {
+  const output = join(root, "dist");
+  await assemble({
+    registry: recipes,
+    builds: join(root, "out"),
+    output,
+    commit,
+    deploymentTargets,
+  });
+  return listFiles(output);
+}
+
+test("merges the platforms into complete releases", async () => {
+  await build("macos-arm64");
+  await build("macos-x86_64");
+  expect(await run()).toEqual([
+    ...["a", "b"].flatMap((name) => [
+      `${name}-1.0-r1/SHA256SUMS`,
+      `${name}-1.0-r1/${name}-1.0-r1-macos-arm64.tar.xz`,
+      `${name}-1.0-r1/${name}-1.0-r1-macos-x86_64.tar.xz`,
+      `${name}-1.0-r1/${name}-1.0.tar.xz`,
+      `${name}-1.0-r1/manifest.json`,
+    ]),
+    "new-archives.sha256",
+    "set.json",
+  ]);
+  const dist = join(root, "dist");
+  expect(await Bun.file(join(dist, "set.json")).json()).toEqual({
+    tags: ["a-1.0-r1", "b-1.0-r1"],
+  });
+  const manifest = await Bun.file(join(dist, "b-1.0-r1/manifest.json")).json();
+  expect(manifest.commit).toBe(commit);
+  expect(Object.keys(manifest.platforms)).toEqual([...platforms]);
+});
+
+test("a published release keeps its manifest and is not attested again", async () => {
+  await build("macos-arm64", { state: "published" });
+  await build("macos-x86_64", { state: "published" });
+  const files = await run();
+  expect(files).toContain("a-1.0-r1/a-1.0-r1-macos-x86_64.tar.xz");
+  expect(files).not.toContain("a-1.0-r1/a-1.0.tar.xz");
+  const dist = join(root, "dist");
+  const manifest = await Bun.file(join(dist, "a-1.0-r1/manifest.json")).json();
+  expect(manifest.commit).not.toBe(commit);
+  const archives = await Bun.file(join(dist, "new-archives.sha256")).text();
+  expect(archives).toContain("b-1.0-r1-macos-arm64.tar.xz");
+  expect(archives).not.toContain("a-1.0-r1");
+});
+
+test("the platforms must agree on what is published", async () => {
+  await build("macos-arm64", { state: "published" });
+  await build("macos-x86_64");
+  await expect(run()).rejects.toThrow("the platforms do not agree on a-1.0-r1");
+});
+
+test("the platforms must use the same Xcode", async () => {
+  await build("macos-arm64");
+  await build("macos-x86_64", { xcode: "27.0" });
+  await expect(run()).rejects.toThrow("a-1.0-r1: the platforms used Xcode");
+});
+
+test("both platforms must be there", async () => {
+  await build("macos-arm64");
+  await expect(run()).rejects.toThrow("macos-x86_64");
+});

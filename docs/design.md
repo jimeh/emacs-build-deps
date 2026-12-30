@@ -1,0 +1,247 @@
+# Design
+
+A self-contained Emacs carries its libraries inside the application. For that, they must
+work in any directory, and on older systems than the one that built them. They must also
+not load anything by accident that only the build machine has. Packages of Homebrew and
+Nix do not promise all of this, so this repository builds the libraries itself.
+
+The main ideas:
+
+- Every package version is a separate release that never changes. An update of one
+  library does not build or publish the others again.
+- The recipes on `main` are a tested set. A new version of one package is tested together
+  with the published archives of the others.
+- A release has everything that someone needs to use it, to check it, and to see what
+  is in it. It does not need this repository.
+
+## Recipes
+
+A recipe is a TypeScript object in `recipes/<name>/recipe.ts`. It declares facts, such as
+the source with its checksum, the dependencies, and the files to ship. Its function
+`build` has the steps. TypeScript checks the names of packages, and
+[`src/recipe.ts`](../src/recipe.ts) describes all fields.
+
+Make a new field optional, and set it only where a package needs it. A field in every recipe
+would change the data digest of every published package, which the next section explains.
+
+There are three kinds of things that a build can use, because they have different
+consequences:
+
+| Field                 | Meaning                                                           | After an update of it                                 |
+| --------------------- | ----------------------------------------------------------------- | ----------------------------------------------------- |
+| `hostTools`           | Programs of the system, such as `make`                            | Nothing. The manifest records the version             |
+| `buildDependencies`   | Packages that become part of the result, such as static libraries | Every dependent needs a new revision                  |
+| `runtimeDependencies` | Packages whose libraries the result loads                         | Dependents stay, as long as the library is compatible |
+
+Packages ship shared libraries, headers, `.pc` files, and licenses. They do not ship
+static libraries, `.la` files, `*-config` scripts, programs, or manual pages. Most of
+these contain fixed paths, and Emacs does not need them. The build prints what it leaves
+out.
+
+## Which packages are built
+
+A package has three identities.
+
+1. **The release tag**, such as `libpng-1.6.59-r1`. If a release with this tag is
+   published, it is used, and never built again. Only the status 404 means that there is
+   no release. After any other failure the build stops, because a guess could build
+   something that is already public.
+2. **The digests of the recipe.** The manifest has two of them:
+   - The data digest covers all that the recipe declares, and the content of its patches.
+     If it differs from the published one, the build stops and asks for a higher
+     `revision`.
+   - The text digest covers all files of the recipe. If only this one differs, the build
+     prints a warning. The change can be a comment, or a change of `build` that does
+     matter. Only a person can tell, and a change of format must not lead to new releases
+     of every package.
+3. **The build key**, for packages that are not published. It covers both digests of the
+   recipe, the platform, the deployment target, the versions of Xcode, the SDK, and the
+   host tools, the files in `src/build` and `src/manifest.ts`, and the digests of the
+   archives that the build uses. `.build/store` has a directory for each key. If the key
+   is there, the build is reused.
+
+So a new compiler leads to new builds of what is not published yet, and never touches a
+published package.
+
+When two builds with the same key run at the same time, the first one that finishes
+stays in the store, and the other one uses it. Two builds of the same source are not
+identical byte for byte, and dependents record the digest of the archive that they used.
+
+CI keeps the store of each platform in one cache entry. A pull request can read the cache
+of `main`, but `main` can never read the cache of a pull request.
+
+## When a package needs a new revision
+
+- An update of a library that stays compatible: only that package gets a new release. The
+  tests run with the published archives of its dependents.
+- A new install name, a removed symbol, or a lower compatibility version: every package that
+  loads the library needs a new revision too.
+- A change of a build dependency: every package that contains it needs a new revision.
+- A new platform for a version that is published: a new revision, because nobody can add
+  files to a release that never changes.
+- A new Xcode or SDK: nothing.
+
+Headers of a runtime dependency do not count as a part of the dependent. For example,
+`zlib.h` changes in every version of zlib, because it has the version number. If that
+counted, every update of zlib would need a new release of libpng.
+
+No check can find a change of the ABI that keeps all names, such as a new field in a
+public struct. If the release notes of a library mention one, raise the revisions of its
+dependents by hand.
+
+### Check a set of releases
+
+These rules need only the manifests. [`src/set.ts`](../src/set.ts) applies them in CI, and
+a project that pins exact releases in a lockfile can do the same. For the platform in
+question, take every package of the set and every entry of its `dependencies`:
+
+1. A package with that `name` must be in the set.
+2. If the package in the set has the same `tag` as the entry, its archive must have the
+   digest in `archiveSha256`.
+3. For the kind `runtime`:
+   - The pair of version and revision must not be lower than that of the entry. Compare
+     versions number by number, so that 1.10 is higher than 1.9. Compare revisions only
+     if the versions are equal.
+   - For every library of the entry, the package must have a library with the same
+     `installName`. Its `compatibilityVersion` must not be lower, and its `symbols` must
+     include all symbols of the entry.
+4. For the kind `build`, the `tag` must be the same, because the dependent contains that
+   exact release.
+5. The `deploymentTarget` of the dependency must not be higher than that of the
+   dependent.
+
+The deployment target of each package must also not be higher than the one that the
+project supports.
+
+## How a build is isolated
+
+A build that finds a library of the build machine often works there and fails somewhere
+else. Several measures prevent that:
+
+- Each build has a new work directory with its own home and temporary directory. Each
+  dependency is unpacked into its own prefix there, and compiler flags point only to the
+  declared ones.
+- The environment is empty except for the variables that the build sets. `PATH` has only
+  Xcode and the directories of the system.
+- Every command runs in `sandbox-exec`. It has no network. It can only write to its work
+  directory and to devices. It cannot read files of the user or run their programs, and
+  the same goes for Homebrew, MacPorts, Nix, and `/usr/local`. If the sandbox does not
+  start, the build stops.
+- The source is downloaded and compared with its checksum before the sandbox starts.
+- Builds are never cross-compiled. Each platform builds on its own hardware, so that the
+  tests of the package run too.
+
+Apple calls `sandbox-exec` deprecated, but Homebrew and Nix depend on it too.
+The sandbox protects from accidents. It is not made to stop malicious code.
+
+A configure script can still see that a file in `/opt/homebrew` exists, because only its
+content is hidden. If it then uses the file, the build fails.
+
+## Checks before a package is accepted
+
+A build enters the store only after all of these:
+
+- The tests of the package itself pass.
+- The archive has exactly the declared files. Links stay inside the package.
+- No file contains the path of the work directory, Homebrew, MacPorts, or Nix.
+- Each library is for the right architecture, has exactly the configured deployment
+  target, and has a valid signature. The signature is ad hoc, so it has no identity.
+- Each library loads only the system library, other libraries of the same package, and
+  what the recipe declares. For example, libpng fails if it loads the zlib of macOS. A
+  declared runtime dependency that is not loaded fails too.
+- Each imported symbol names the library that it comes from. Some build tools leave this
+  to the dynamic linker, and then any library in the process could provide it.
+- The oldest supported system has every function that the libraries import.
+
+### Functions that are too new
+
+The field for the oldest system in a library is only a promise of the build. A function
+that came later still makes the program fail when it starts.
+
+The compiler warns about such functions only if it sees the declaration in the SDK. A
+configure script that just tests whether a function links finds it in a new SDK. Code
+that declares the function itself also gets past the warning. So the build asks again at
+the end: it lists every symbol that a library really imports from the system, writes a C
+file that uses each of them, and compiles it for the deployment target with these
+warnings as errors.
+
+This has limits:
+
+- It also rejects a function that the code uses only after a check at run time, because
+  the import looks the same. The recipe has to turn off that use.
+- A symbol that no header declares fails. A short list in
+  [`availability.ts`](../src/build/macos/availability.ts) has the exceptions that the
+  compiler and the linker add by themselves.
+- It works for C names. The first package that imports C++ functions of the system needs
+  another method for them.
+- It trusts Apple's headers, and it cannot see a function that changed its behavior.
+
+If the warnings make a check of a configure script fail wrongly, set the result of that
+check in the recipe.
+
+## Use a package
+
+An archive has `include/`, `lib/`, and `share/licenses/<name>/` at the top, without a
+directory around them. The intended layout is one prefix with all archives unpacked into
+it, and `test/consumer` tests that.
+
+- The install name of a library has only its ABI version, such as `@rpath/libz.1.dylib`.
+  A program needs an rpath to the directory of the libraries.
+- Libraries find each other in their own directory, through the rpath `@loader_path`.
+- The `.pc` files find the prefix from their own location.
+- To copy a library into an application, take the file with the ABI name, such as
+  `lib/libz.1.dylib`. The names for the linker, such as `libz.dylib`, are links to it.
+- If something changes a library, sign it again.
+
+Each package can also have its own prefix. Then list the `lib/pkgconfig` directory of each
+one in `PKG_CONFIG_PATH`, and give the program an rpath for each `lib` directory. The tests
+do not cover this.
+
+`manifest.json` has the field `schemaVersion`, which goes up with every incompatible change
+of the format. For each platform it has the digest of the archive, the deployment target,
+the toolchain and its flags, the exported symbols of each library, and what the package
+uses from its dependencies. Paths of the build machine appear as `<work>` and `<sdk>`.
+
+Entries in an archive are sorted, and have a fixed owner and time. This keeps differences
+small, but two builds do not give the same bytes.
+
+## Add a package
+
+1. Create `recipes/<name>/recipe.ts`, and add it to
+   [`recipes/index.ts`](../recipes/index.ts). Start with `revision: 1`. Compare the checksum
+   of the source with one that the project publishes somewhere else.
+2. Declare every library that it uses. Use a package of this repository if there is one, and
+   `systemLibraries` for a library that macOS has.
+3. Turn off optional features that Emacs does not need, and everything that configure would
+   turn on only if it finds a library.
+4. Use `configureMake` for packages with a `configure` script, or call `run` for each
+   command. Add a helper to [`src/build/steps.ts`](../src/build/steps.ts) when the first
+   package with another build system comes.
+5. Run `mise run build <name>`. The error messages say what is not declared. A failed build
+   keeps its work directory in `.build/work`.
+6. Read the list of files that are not shipped, and declare what is missing.
+7. Add the package to `test/consumer` if it needs more than the checks above, and to the
+   table in the README.
+
+Patches are files beside the recipe. Say at the top of each one what it is for, and
+when it can go away.
+
+## Add a platform
+
+Recipes, manifests, and archives name their platforms, such as `macos-arm64`. The code that
+needs macOS is in `src/build/macos`: the toolchain, the sandbox, and everything about its
+library format. Linux or Windows would get a directory beside it with the same tasks, and
+[`build.ts`](../src/build/build.ts) would choose between them. The build key, the store, the
+checks of a set, and publishing do not depend on the system.
+
+There is no interface for this today, because one platform cannot show what it should look
+like. The names of the library fields in the manifest come from macOS, so another platform
+may need a new `schemaVersion`.
+
+## What is not tested
+
+- **macOS 12, 13, and 14.** GitHub has no runners with them. CI builds on macOS 26, and uses
+  the archives on macOS 15 and 27, and on Intel only on macOS 15. For older systems there
+  are only the checks of the deployment target and of imported functions.
+- Archives in separate prefixes.
+- That two builds give the same bytes. They do not.

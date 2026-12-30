@@ -1,0 +1,291 @@
+import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { checkFiles } from "../src/build/files.ts";
+import { hostPlatform } from "../src/build/build.ts";
+import { checkAvailability } from "../src/build/macos/availability.ts";
+import { inspectLibraries, type LibraryReport, relocate } from "../src/build/macos/libraries.ts";
+import { sandbox } from "../src/build/macos/sandbox.ts";
+import { findToolchain, targetFlags, type Toolchain } from "../src/build/macos/toolchain.ts";
+import { attempt, capture } from "../src/build/run.ts";
+import { makeRecipe, temporaryDirectory, writeFiles } from "./helpers.ts";
+
+const target = "12.0";
+
+describe.skipIf(process.platform !== "darwin")("macOS", () => {
+  let toolchain: Toolchain;
+  let arch: string;
+  let work: string;
+  let root: string;
+
+  beforeAll(async () => {
+    toolchain = await findToolchain();
+    arch = hostPlatform().replace("macos-", "");
+  });
+
+  beforeEach(async () => {
+    work = await realpath(await temporaryDirectory());
+    root = join(work, "root");
+    await mkdir(join(root, "lib"), { recursive: true });
+  });
+
+  /** Compiles a library, and finishes it as a build does. */
+  async function compile(
+    file: string,
+    code: string,
+    options: { flags?: string[]; target?: string } = {},
+  ): Promise<string> {
+    const library = join(root, "lib", file);
+    const source = join(work, `${file}.c`);
+    await Bun.write(source, code);
+    await capture(
+      [
+        toolchain.cc,
+        ...targetFlags(toolchain, arch, options.target ?? target),
+        "-Werror=unguarded-availability-new",
+        "-dynamiclib",
+        "-Wl,-headerpad_max_install_names",
+        "-o",
+        library,
+        source,
+        ...(options.flags ?? []),
+      ],
+      { env: toolchain.env },
+    );
+    await relocate(library, root, async (argv) => {
+      await capture(argv, { env: toolchain.env });
+    });
+    return library;
+  }
+
+  /** Compiles and checks a package a with a single library. */
+  async function inspect(
+    code: string,
+    options: Parameters<typeof compile>[2] & {
+      dependencies?: Parameters<typeof inspectLibraries>[0]["dependencies"];
+    } = {},
+  ): Promise<LibraryReport> {
+    await compile("liba.1.dylib", code, options);
+    const dependencies = options.dependencies ?? {};
+    return inspectLibraries({
+      root,
+      recipe: makeRecipe("a", {
+        runtimeDependencies: Object.keys(dependencies),
+      }),
+      arch,
+      deploymentTarget: target,
+      toolchain,
+      dependencies,
+      temporaryDirectory: work,
+    });
+  }
+
+  describe("availability of system functions", () => {
+    // strchrnul is new in macOS 15.4.
+    const ownPrototype = "char *strchrnul(const char *, int);\n";
+    const caller = "char *a(const char *s) { return strchrnul(s, 1); }\n";
+
+    test("accepts functions that the target has", async () => {
+      const { problems } = await inspect(
+        "#include <dirent.h>\nDIR *a(const char *s) { return opendir(s); }\n",
+      );
+      expect(problems).toEqual([]);
+    });
+
+    test("rejects a newer function that the code declares itself", async () => {
+      const { problems } = await inspect(ownPrototype + caller);
+      expect(problems).toEqual([
+        expect.stringMatching(
+          /_strchrnul from \/usr\/lib\/libSystem\.B\.dylib: .*macOS 15\.4 or newer/,
+        ),
+      ]);
+    });
+
+    test("rejects a weak import, even behind a check", async () => {
+      const { problems } = await inspect(
+        `#include <string.h>
+        char *a(const char *s) {
+          if (__builtin_available(macOS 15.4, *)) return strchrnul(s, 1);
+          return 0;
+        }`,
+      );
+      expect(problems).toContainEqual(expect.stringContaining("_strchrnul"));
+    });
+
+    test("rejects a function that no header declares", async () => {
+      const { problems } = await inspect(
+        "int __getlogin(char *, int);\nint a(char *s) { return __getlogin(s, 1); }\n",
+      );
+      expect(problems).toEqual([
+        "liba.1.dylib: no header of the check declares ___getlogin from /usr/lib/libSystem.B.dylib",
+      ]);
+    });
+
+    test("ignores the suffix that Intel symbols can have", async () => {
+      const check = (symbol: string) =>
+        checkAvailability(toolchain, arch, target, [{ symbol, library: "libSystem" }], work);
+      expect(await check("_opendir$INODE64")).toEqual([]);
+      expect(await check("_strchrnul$INODE64")).toHaveLength(1);
+    });
+
+    test("rejects a symbol that any library could provide", async () => {
+      const { problems } = await inspect(
+        "int missing(void);\nint a(void) { return missing(); }\n",
+        { flags: ["-Wl,-undefined,dynamic_lookup"] },
+      );
+      expect(problems).toEqual([
+        "liba.1.dylib: _missing belongs to no library, but to dynamic lookup",
+      ]);
+    });
+  });
+
+  describe("libraries", () => {
+    const code = "int a_open(void) { return 1; }\n";
+
+    test("records what a library uses from a dependency", async () => {
+      await compile("libz.1.dylib", "int z_open(void) { return 1; }\n");
+      const z = {
+        file: "libz.1.dylib",
+        installName: "@rpath/libz.1.dylib",
+        currentVersion: "0.0.0",
+        compatibilityVersion: "0.0.0",
+        symbols: ["_z_open"],
+      };
+      const { problems, libraries, runtime } = await inspect(
+        "int z_open(void);\nint a_open(void) { return z_open(); }\n",
+        {
+          flags: [join(root, "lib/libz.1.dylib")],
+          dependencies: { z: [z] },
+        },
+      );
+      expect(problems).toEqual([]);
+      expect(libraries).toMatchObject([
+        { installName: "@rpath/liba.1.dylib", symbols: ["_a_open"] },
+      ]);
+      expect(runtime).toEqual({
+        z: [
+          {
+            installName: "@rpath/libz.1.dylib",
+            compatibilityVersion: "0.0.0",
+            symbols: ["_z_open"],
+          },
+        ],
+      });
+    });
+
+    test("rejects the zlib of the system, and a dependency without use", async () => {
+      const { problems } = await inspect(
+        "#include <zlib.h>\nconst char *a(void) { return zlibVersion(); }\n",
+        { flags: ["-lz"], dependencies: { z: [] } },
+      );
+      expect(problems).toEqual([
+        "liba.1.dylib: loads /usr/lib/libz.1.dylib, which the recipe does not declare",
+        "no library loads the declared dependency z",
+      ]);
+    });
+
+    test("rejects another deployment target", async () => {
+      const { problems } = await inspect(code, { target: "13.0" });
+      expect(problems).toEqual(["liba.1.dylib: needs macOS 13.0, not 12.0"]);
+    });
+
+    test("rejects a change after the signature", async () => {
+      const file = await compile("liba.1.dylib", code);
+      await capture(["install_name_tool", "-add_rpath", "/other", file], {
+        env: toolchain.env,
+      });
+      const { problems } = await inspectLibraries({
+        root,
+        recipe: makeRecipe("a"),
+        arch,
+        deploymentTarget: target,
+        toolchain,
+        dependencies: {},
+        temporaryDirectory: work,
+      });
+      expect(problems).toEqual([
+        "liba.1.dylib: has the rpaths [@loader_path, /other]",
+        expect.stringContaining("liba.1.dylib: bad signature"),
+      ]);
+    });
+  });
+
+  test("rejects leaked paths, foreign links, and undeclared files", async () => {
+    await compile("liba.1.dylib", `const char *a(void) { return "${work}/prefix/share"; }\n`);
+    await writeFiles(root, {
+      "include/a.h": "// /opt/homebrew/include\n",
+      "include/extra.h": "",
+      "share/licenses/a/LICENSE": "",
+    });
+    await symlink("/usr/lib/libz.dylib", join(root, "lib/liba.dylib"));
+    const recipe = makeRecipe("a", {
+      libraries: [{ file: "liba.1.dylib", links: ["liba.dylib"] }],
+      pkgConfig: ["a.pc"],
+    });
+    expect(await checkFiles(recipe, root, work)).toEqual([
+      "include/a.h contains /opt/homebrew",
+      "include/extra.h is not declared",
+      `lib/liba.1.dylib contains ${work}`,
+      "lib/liba.dylib links to /usr/lib/libz.dylib, outside of the package",
+      "lib/pkgconfig/a.pc is missing",
+    ]);
+  });
+
+  describe("sandbox", () => {
+    /** Runs a shell command as a build would, and returns its exit status. */
+    async function run(script: string, directory = work): Promise<number> {
+      const isolation = await sandbox(directory, toolchain.developerDirectory);
+      const { code } = await attempt([...isolation, "/bin/sh", "-c", script], {
+        cwd: directory,
+        env: { ...toolchain.env, TMPDIR: directory },
+      });
+      return code;
+    }
+
+    test("denies the network", async () => {
+      const server = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+      const fetch = `/usr/bin/curl -sf http://127.0.0.1:${server.port}/`;
+      expect((await attempt(["/bin/sh", "-c", fetch])).code).toBe(0);
+      expect(await run(fetch)).not.toBe(0);
+      await server.stop();
+    });
+
+    test("denies files of the user, and writes outside of the work directory", async () => {
+      const outside = await mkdtemp(join(homedir(), ".emacs-build-deps-test-"));
+      try {
+        await writeFiles(outside, {
+          secret: "",
+          "work/file": "",
+          program: "#!/bin/sh\n",
+        });
+        await capture(["/bin/chmod", "+x", join(outside, "program")]);
+        const inside = join(outside, "work");
+        expect(await run(`cat ${outside}/secret`)).not.toBe(0);
+        expect(await run(`${outside}/program`)).not.toBe(0);
+        // A work directory inside the home directory still works.
+        expect(await run("cat file >copy && mkdir -p $PWD/a/b && cd a/b", inside)).toBe(0);
+        expect(await run(`touch ${outside}/new`, inside)).not.toBe(0);
+        expect(await run(`cat ${outside}/secret`, inside)).not.toBe(0);
+      } finally {
+        await rm(outside, { recursive: true });
+      }
+      expect(await run("echo >/dev/null")).toBe(0);
+    });
+
+    test("denies Homebrew and other packages", async () => {
+      // No machine has all of these, so this reads the rules instead.
+      const profile = (await sandbox(work, "/Xcode")).at(-1);
+      for (const path of ["/opt/homebrew", "/usr/local", "/opt/local", "/nix"]) {
+        expect(profile).toContain(`(subpath "${path}")`);
+      }
+      // Every Mac has this directory.
+      expect(await run("ls /usr/local")).not.toBe(0);
+    });
+
+    test("still runs the compiler", async () => {
+      await Bun.write(join(work, "a.c"), "int main(void) { return 0; }\n");
+      expect(await run(`${toolchain.cc} -o a a.c && ./a`)).toBe(0);
+    });
+  });
+});

@@ -1,0 +1,3 @@
+[install]
+# Seven days, as in mise.toml and .github/dependabot.yml.
+minimumReleaseAge = 604800

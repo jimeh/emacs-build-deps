@@ -1,0 +1,100 @@
+import { join } from "node:path";
+import { canonicalJson, listFiles, sha256, sha256File } from "./files.ts";
+
+export const platforms = ["macos-arm64", "macos-x86_64"] as const;
+export type Platform = (typeof platforms)[number];
+
+export interface Library {
+  /** The file name that programs load, such as libz.1.dylib. */
+  file: string;
+  /** Other names for it, such as libz.dylib, which linkers look for. */
+  links: readonly string[];
+}
+
+export interface Recipe<Id extends string = string> {
+  name: Id;
+  /** Numbers with dots between them. */
+  version: string;
+  /** Starts at 1 for every version, and goes up to publish a version again. */
+  revision: number;
+  source: {
+    url: string;
+    sha256: string;
+    /** The directory that the archive unpacks into. */
+    directory: string;
+  };
+  /** Files beside the recipe, applied in this order with `patch -p1`. */
+  patches: readonly string[];
+  /** Files in the source. */
+  licenses: readonly string[];
+  platforms: readonly Platform[];
+  /** Programs of the system that run during the build. */
+  hostTools: readonly string[];
+  /** Packages that become part of the result: static libraries and headers. */
+  buildDependencies: readonly Id[];
+  /** Packages whose libraries the result loads. */
+  runtimeDependencies: readonly Id[];
+  /** Paths of system libraries that the result may load besides libSystem. */
+  systemLibraries: readonly string[];
+  libraries: readonly Library[];
+  /** What to ship from include/: files, links, or whole directories. */
+  headers: readonly string[];
+  /** What to ship from lib/pkgconfig/. */
+  pkgConfig: readonly string[];
+  build: (context: BuildContext) => Promise<void>;
+}
+
+export interface BuildContext {
+  /** The unpacked and patched source, where commands run. */
+  source: string;
+  /** Where to install. */
+  prefix: string;
+  /** The prefix of each declared dependency. */
+  dependencies: Readonly<Record<string, string>>;
+  jobs: number;
+  /** Runs a command in the sandbox, and throws if it fails. */
+  run: (argv: readonly string[]) => Promise<void>;
+  /** Runs `configure`, `make`, the tests of the package, and `make install`. */
+  configureMake: (options: {
+    /** Arguments of `configure` besides the prefix. */
+    configure: readonly string[];
+    /** The target of `make` that runs the tests. */
+    check: string;
+  }) => Promise<void>;
+}
+
+export type Registry = Readonly<Record<string, Recipe>>;
+
+export function releaseTag(recipe: Pick<Recipe, "name" | "version" | "revision">): string {
+  return `${recipe.name}-${recipe.version}-r${recipe.revision}`;
+}
+
+export function dependenciesOf(recipe: Recipe): string[] {
+  return [...recipe.buildDependencies, ...recipe.runtimeDependencies];
+}
+
+export interface RecipeDigests {
+  /** Covers what the recipe declares, and the content of its patches. */
+  data: string;
+  /** Covers all files of the recipe, so also comments and the build steps. */
+  text: string;
+}
+
+export async function recipeDigests(recipe: Recipe, directory: string): Promise<RecipeDigests> {
+  const { build: _, ...data } = recipe;
+  const patches = await Promise.all(
+    recipe.patches.map((file) => sha256File(join(directory, file))),
+  );
+  return {
+    data: sha256(canonicalJson({ recipe: data, patches })),
+    text: await digestFiles(directory, await listFiles(directory)),
+  };
+}
+
+/** A digest of the names and the content of files below a directory. */
+export async function digestFiles(root: string, files: readonly string[]): Promise<string> {
+  const digests = await Promise.all(
+    files.map(async (file) => [file, await sha256File(join(root, file))]),
+  );
+  return sha256(canonicalJson(digests));
+}
