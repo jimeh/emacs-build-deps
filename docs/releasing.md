@@ -34,7 +34,9 @@ checks as a real release, with three differences:
 - It reports that the commit is not the newest one of `main`, or that a build has uncommitted
   changes, and continues. For a pull request the first is always so.
 - It counts packages as published that the same run would publish earlier.
-- It does not look for drafts, because the token of that step could not see them.
+- It does not look for drafts, because the token of that step could not see them. If a failed
+  run left a tag at this commit, it says that a real release needs the complete draft of that
+  run, and continues.
 
 `mise run publish` does the same for a local `dist`, and publishes nothing. Only the release
 workflow passes the option `--write`, which is refused outside of GitHub Actions.
@@ -78,18 +80,47 @@ wrong with it. The notes stay editable. Do not delete it, because someone may ha
 
 ## Repair a failed release
 
-Fix the cause, and start the workflow again. It skips what is published, and uses the draft
-that the failed run left. Some failures need a person:
+The workflow repeats some requests by itself. If GitHub answers with a status of 500 or
+higher, or if the connection drops, it waits a few seconds and tries again, a few times at
+most. When it publishes, it first looks at what GitHub has by then, because a request that
+failed may still have done its work. It does not repeat a request after any other error.
+
+If the run stopped, fix the cause, and run the failed jobs again:
+
+```bash
+gh run rerun <run-id> --failed
+```
+
+This is the same as "Re-run failed jobs" on the page of the run. It uses the same files, skips
+what is published, and continues with the draft that the failed run left. This also works if
+GitHub created the tag, but did not publish the draft. In that case the draft is complete, and
+the job only has to publish it.
+
+You can also start the whole workflow again. If a failed run left a tag, this only works for the
+same commit and with the same archives, so prefer to run only the failed jobs. The files of a run
+are kept for 7 days.
+
+Some failures need a person:
 
 | Message                                    | What to do                                                                                      |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | Is published, but not immutable            | See below                                                                                       |
 | Is published from another recipe           | Raise the `revision` of the package                                                             |
-| Has a tag, but no published release        | Raise the `revision`. GitHub does not allow the tag of a deleted immutable release again        |
+| Has a tag, but no published release        | See below                                                                                       |
 | Has more than one draft                    | Delete the drafts, and start the workflow again                                                 |
 | Is from a commit, but main is at another   | Start the workflow again on the newest commit                                                   |
 | Is already published, but with other files | An earlier run published another build. Start the whole workflow again, not only the failed job |
 | The platforms do not agree                 | A release was published during the build. Start the workflow again                              |
+
+### A tag without a published release
+
+The workflow continues by itself if the tag is at the commit of the release, and if there is a
+complete draft for that commit. It stops with this message if one of them is not so:
+
+- If a publish request failed in an earlier run, run the failed jobs of that run again, as
+  described above. This only works while its commit is still the newest one of `main`.
+- Otherwise raise the `revision`, and delete the draft of the old tag if there is one. GitHub
+  does not allow the tag of a deleted immutable release again.
 
 ### A release that is not immutable
 

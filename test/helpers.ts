@@ -175,7 +175,6 @@ export class FakeGitHub implements GitHub {
   writes: string[] = [];
   lookups: string[] = [];
   #contents = new Map<number, Uint8Array>();
-  #commits = new Map<number, string>();
   #nextId = 1;
 
   /** Adds a release as if an earlier run had published it. */
@@ -187,6 +186,7 @@ export class FakeGitHub implements GitHub {
     const release = {
       id: this.#nextId++,
       tag_name: tag,
+      target_commitish: this.main,
       draft: false,
       immutable: true,
       assets: Object.entries(files).map(([name, content]) =>
@@ -195,7 +195,7 @@ export class FakeGitHub implements GitHub {
       ...changes,
     };
     this.releases.push(release);
-    if (!release.draft) this.tags.set(tag, this.main);
+    if (!release.draft) this.tags.set(tag, release.target_commitish);
     return release;
   }
 
@@ -249,7 +249,7 @@ export class FakeGitHub implements GitHub {
       id === undefined
         ? this.addRelease(tag, {}, { draft: true, immutable: false })
         : this.#find(id);
-    this.#commits.set(release.id, commit);
+    release.target_commitish = commit;
     return structuredClone(release);
   }
 
@@ -274,6 +274,9 @@ export class FakeGitHub implements GitHub {
     this.writes.push(`publish ${release.tag_name}`);
     release.draft = false;
     release.immutable = this.immutableReleases;
-    this.tags.set(release.tag_name, this.#commits.get(id)!);
+    // GitHub keeps a tag that is already there.
+    if (!this.tags.has(release.tag_name)) {
+      this.tags.set(release.tag_name, release.target_commitish);
+    }
   }
 }

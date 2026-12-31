@@ -14,6 +14,8 @@ const asset = z.object({
 const release = z.object({
   id: z.number(),
   tag_name: z.string(),
+  /** The commit that a draft gives its tag. */
+  target_commitish: z.string(),
   draft: z.boolean(),
   immutable: z.boolean(),
   assets: z.array(asset),
@@ -46,93 +48,135 @@ export interface GitHub {
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * The status 5xx, or a connection that dropped. Trying again can help, but a
+ * write that failed like this may still have taken effect.
+ */
+export class TemporaryError extends Error {}
+
+/** Waits for some milliseconds. */
+export type Wait = (milliseconds: number) => Promise<void>;
+
+/** Repeats an action a few times, but only after a `TemporaryError`. */
+export async function retry<T>(
+  action: () => Promise<T>,
+  wait: Wait,
+  onRetry?: (error: TemporaryError) => void,
+): Promise<T> {
+  for (const seconds of [2, 8, 20]) {
+    try {
+      return await action();
+    } catch (error) {
+      if (!(error instanceof TemporaryError)) throw error;
+      onRetry?.(error);
+      await wait(seconds * 1000);
+    }
+  }
+  return action();
+}
+
+function parse<T>(schema: z.ZodType<T>, body: Uint8Array): T {
+  return schema.parse(JSON.parse(new TextDecoder().decode(body)));
+}
+
+/** Repeats reads after a `TemporaryError`. A write that fails is never repeated. */
 export function connect(
   repository: string,
   token: string | undefined,
   fetch: Fetch = globalThis.fetch,
+  wait: Wait = Bun.sleep,
 ): GitHub {
   const api = `https://api.github.com/repos/${repository}`;
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 
   /** Returns nothing only for the status 404. All other failures throw. */
-  async function find(url: string, init: RequestInit = {}): Promise<Response | undefined> {
-    const response = await fetch(url, {
-      ...init,
-      headers: {
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-    });
-    if (response.status === 404) return undefined;
-    if (!response.ok) {
-      throw new Error(
-        `${init.method ?? "GET"} ${url}: status ${response.status}: ${await response.text()}`,
-      );
+  async function send(url: string, init: RequestInit): Promise<Uint8Array | undefined> {
+    const request = `${init.method ?? "GET"} ${url}`;
+    let response: Response;
+    let body: Uint8Array;
+    try {
+      response = await fetch(url, init);
+      if (response.status === 404) return undefined;
+      // The connection can also drop here.
+      body = await response.bytes();
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      throw new TemporaryError(`${request}: ${reason}`, { cause });
     }
-    return response;
+    if (response.ok) return body;
+    const message = `${request}: status ${response.status}: ${new TextDecoder().decode(body)}`;
+    throw response.status >= 500 ? new TemporaryError(message) : new Error(message);
   }
 
-  async function request(url: string, init?: RequestInit): Promise<Response> {
-    const response = await find(url, init);
-    if (!response) {
-      throw new Error(`${init?.method ?? "GET"} ${url}: status 404`);
-    }
-    return response;
+  function find(url: string, init: RequestInit = { headers }): Promise<Uint8Array | undefined> {
+    return retry(() => send(url, init), wait);
+  }
+
+  async function read(url: string, init?: RequestInit): Promise<Uint8Array> {
+    const body = await find(url, init);
+    if (!body) throw new Error(`GET ${url}: status 404`);
+    return body;
+  }
+
+  async function write(method: string, url: string, content?: string | Blob): Promise<Uint8Array> {
+    const body = await send(url, { method, headers, body: content ?? null });
+    if (!body) throw new Error(`${method} ${url}: status 404`);
+    return body;
   }
 
   return {
     async publishedRelease(tag) {
-      const response = await find(`${api}/releases/tags/${tag}`);
-      return response && release.parse(await response.json());
+      const body = await find(`${api}/releases/tags/${tag}`);
+      return body && parse(release, body);
     },
     async listReleases() {
       const releases: Release[] = [];
       for (let page = 1; ; page++) {
-        const response = await request(`${api}/releases?per_page=100&page=${page}`);
-        const items = z.array(release).parse(await response.json());
+        const body = await read(`${api}/releases?per_page=100&page=${page}`);
+        const items = parse(z.array(release), body);
         releases.push(...items);
         if (items.length < 100) return releases;
       }
     },
     async release(id) {
-      const response = await request(`${api}/releases/${id}`);
-      return release.parse(await response.json());
+      return parse(release, await read(`${api}/releases/${id}`));
     },
     async commitOf(name) {
-      const response = await find(`${api}/git/ref/${name}`);
-      return response && ref.parse(await response.json()).object.sha;
+      const body = await find(`${api}/git/ref/${name}`);
+      return body && parse(ref, body).object.sha;
     },
-    async download({ browser_download_url: url }) {
+    download({ browser_download_url: url }) {
       // Public, so it needs no token.
-      const response = await fetch(url, {});
-      if (!response.ok) throw new Error(`${url}: status ${response.status}`);
-      return response.bytes();
+      return read(url, {});
     },
     async saveDraft(id, { tag, commit, body }) {
-      const response = await request(`${api}/releases${id === undefined ? "" : `/${id}`}`, {
-        method: id === undefined ? "POST" : "PATCH",
-        body: JSON.stringify({
-          tag_name: tag,
-          target_commitish: commit,
-          name: tag,
-          body,
-          draft: true,
-        }),
+      const content = JSON.stringify({
+        tag_name: tag,
+        target_commitish: commit,
+        name: tag,
+        body,
+        draft: true,
       });
-      return release.parse(await response.json());
+      const answer =
+        id === undefined
+          ? await write("POST", `${api}/releases`, content)
+          : await write("PATCH", `${api}/releases/${id}`, content);
+      return parse(release, answer);
     },
     async upload({ id }, name, file) {
       const url = `https://uploads.github.com/repos/${repository}/releases/${id}/assets?name=${encodeURIComponent(name)}`;
-      await request(url, { method: "POST", body: Bun.file(file) });
+      await write("POST", url, Bun.file(file));
     },
     async deleteAsset({ id }) {
-      await request(`${api}/releases/assets/${id}`, { method: "DELETE" });
+      await write("DELETE", `${api}/releases/assets/${id}`);
     },
     async publish(id) {
-      await request(`${api}/releases/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ draft: false, make_latest: "false" }),
-      });
+      const content = JSON.stringify({ draft: false, make_latest: "false" });
+      await write("PATCH", `${api}/releases/${id}`, content);
     },
   };
 }

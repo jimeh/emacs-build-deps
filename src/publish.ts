@@ -1,26 +1,33 @@
 import { join } from "node:path";
 import { setSchema } from "./assemble.ts";
 import { listFiles, sha256File } from "./files.ts";
-import type { GitHub, Release } from "./github.ts";
+import { type GitHub, type Release, retry, type Wait } from "./github.ts";
 import { type Manifest, parseManifest } from "./manifest.ts";
 import { assetProblems, type Digests, releaseAssets, requireImmutable } from "./release.ts";
 
 /**
- * Publishes the releases in an assembled directory, dependencies first. It can
- * run again after a failure. docs/releasing.md describes the rules.
+ * Publishes the releases in an assembled directory, dependencies first.
+ * docs/releasing.md describes the rules.
+ *
+ * After a temporary error it starts that package again from what GitHub has by
+ * then, exactly as a second run would. A draft that is already complete is only
+ * published, never changed, because a request to publish it that failed may
+ * still take effect later.
  *
  * A dry run writes nothing, and does not look for drafts. It also runs for pull
  * requests and local builds, so it only reports a commit that is not main and
  * uncommitted changes, and counts the releases that it would have published as
- * published.
+ * published. It also only reports the tag of a publish request that failed,
+ * because it cannot see if the complete draft is there.
  */
 export async function publish(options: {
   github: GitHub;
   directory: string;
   dryRun: boolean;
   log: (message: string) => void;
+  wait?: Wait;
 }): Promise<void> {
-  const { github, directory, dryRun, log } = options;
+  const { github, directory, dryRun, log, wait = Bun.sleep } = options;
   const set = Bun.file(join(directory, "set.json"));
   const { tags } = setSchema.parse(await set.json());
   if (dryRun) {
@@ -31,7 +38,7 @@ export async function publish(options: {
   const published = new Map<string, Digests>();
   let releases: Release[] | undefined;
 
-  for (const tag of tags) {
+  const publishTag = async (tag: string): Promise<void> => {
     const fail = (text: string): never => {
       throw new Error(`${tag} ${text}`);
     };
@@ -67,7 +74,7 @@ export async function publish(options: {
       await checkTag(manifest);
       published.set(tag, expected);
       log(`${tag} is already published with these files`);
-      continue;
+      return;
     }
 
     await checkDirectory(files, expected);
@@ -75,10 +82,13 @@ export async function publish(options: {
     const uncommitted = [manifest.commit, ...builds].find((commit) => commit.endsWith("-dirty"));
     if (uncommitted) refuse(`has uncommitted changes from ${uncommitted}`);
     await checkMain(manifest);
-    if (await github.commitOf(`tags/${tag}`)) {
+    const refuseTag = (detail: string) =>
       fail(
-        "has a tag, but no published release. GitHub does not allow the tag of a deleted immutable release again, so raise the revision",
+        `has a tag, but no published release${detail}. GitHub does not allow the tag of a deleted immutable release again, so raise the revision`,
       );
+    const leftoverTag = await github.commitOf(`tags/${tag}`);
+    if (leftoverTag && leftoverTag !== manifest.commit) {
+      refuseTag(`, and the tag is at ${leftoverTag}, not ${manifest.commit}`);
     }
     for (const { dependencies } of Object.values(manifest.platforms)) {
       for (const { tag: dependency, archiveSha256 } of dependencies) {
@@ -91,23 +101,37 @@ export async function publish(options: {
     }
 
     if (dryRun) {
+      if (leftoverTag) {
+        log(
+          `${tag} has a tag, but no published release. A real run needs the complete draft of the run that failed`,
+        );
+      }
       log(`would publish ${tag} with ${[...expected.keys()].toSorted().join(", ")}`);
       published.set(tag, expected);
-      continue;
+      return;
     }
 
     releases ??= await github.listReleases();
     const drafts = releases.filter((r) => r.draft && r.tag_name === tag);
     if (drafts.length > 1) fail("has more than one draft. Delete them");
-    const draft = await github.saveDraft(drafts[0]?.id, {
-      tag,
-      commit: manifest.commit,
-      body: releaseNotes(manifest),
-    });
-    // An upload that was cut off leaves an incomplete asset that blocks its name.
-    for (const asset of draft.assets) await github.deleteAsset(asset);
-    for (const name of expected.keys()) {
-      await github.upload(draft, name, join(files, name));
+    let draft = drafts[0];
+    const complete =
+      draft?.target_commitish === manifest.commit &&
+      assetProblems(draft.assets, expected).length === 0;
+    // A draft is only published after all its files were checked. So a publish
+    // request that created the tag and then failed left a complete draft.
+    if (leftoverTag && !complete) refuseTag(" and no complete draft of this commit");
+    if (!draft || !complete) {
+      draft = await github.saveDraft(draft?.id, {
+        tag,
+        commit: manifest.commit,
+        body: releaseNotes(manifest),
+      });
+      // An upload that was cut off leaves an incomplete asset that blocks its name.
+      for (const asset of draft.assets) await github.deleteAsset(asset);
+      for (const name of expected.keys()) {
+        await github.upload(draft, name, join(files, name));
+      }
     }
     const { assets } = await github.release(draft.id);
     const problems = assetProblems(assets, expected);
@@ -117,13 +141,27 @@ export async function publish(options: {
     }
     if (problems.length > 0) fail(`has a draft where ${problems.join(", and ")}`);
 
-    // main can have moved during the upload.
+    // main can have moved during the upload, or since the draft was made.
     await checkMain(manifest);
     await github.publish(draft.id);
     requireImmutable(await github.release(draft.id));
     await checkTag(manifest);
     published.set(tag, expected);
     log(`published ${tag}`);
+  };
+
+  for (const tag of tags) {
+    // A read that `connect` already repeated is repeated here again. That is
+    // fine, because both have a limit.
+    await retry(
+      () => publishTag(tag),
+      wait,
+      ({ message }) => {
+        log(`${tag} is tried again after a temporary error: ${message}`);
+        // The request that failed may have created a draft.
+        releases = undefined;
+      },
+    );
   }
 }
 

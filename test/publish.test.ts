@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
+import { TemporaryError } from "../src/github.ts";
 import { formatManifest } from "../src/manifest.ts";
 import { platforms } from "../src/recipe.ts";
 import { publish } from "../src/publish.ts";
@@ -23,6 +24,7 @@ const manifests = {
 let dist: string;
 let github: FakeGitHub;
 let output: string[];
+let waits: number[];
 
 /** The files of a release, by name. */
 function filesOf(name: "a" | "b"): Record<string, string> {
@@ -45,6 +47,7 @@ beforeEach(async () => {
   dist = await temporaryDirectory();
   github = new FakeGitHub();
   output = [];
+  waits = [];
   await writeFiles(join(dist, "a-1.0-r1"), filesOf("a"));
   await writeFiles(join(dist, "b-1.0-r1"), filesOf("b"));
   await Bun.write(join(dist, "set.json"), JSON.stringify({ tags: ["a-1.0-r1", "b-1.0-r1"] }));
@@ -52,7 +55,28 @@ beforeEach(async () => {
 
 function run(dryRun = false): Promise<void> {
   const log = (message: string) => output.push(message);
-  return publish({ github, directory: dist, dryRun, log });
+  const wait = async (milliseconds: number) => void waits.push(milliseconds);
+  return publish({ github, directory: dist, dryRun, log, wait });
+}
+
+/** Lets GitHub create the tag, but not publish the draft, as it once did. */
+function breakPublish(times: number): void {
+  const original = github.publish.bind(github);
+  github.publish = async (id) => {
+    if (times-- <= 0) return original(id);
+    const { tag_name, target_commitish } = github.releases.find((r) => r.id === id)!;
+    github.tags.set(tag_name, target_commitish);
+    throw new TemporaryError("status 500");
+  };
+}
+
+/** The writes of a run without any failure. */
+async function writesWithoutFailure(): Promise<string[]> {
+  await run();
+  const { writes } = github;
+  github = new FakeGitHub();
+  output = [];
+  return writes;
 }
 
 test("publishes in order, and an identical second run changes nothing", async () => {
@@ -178,6 +202,35 @@ test.each<[string, () => void, string]>([
     "a-1.0-r1 has a tag, but no published release",
   ],
   [
+    "a tag with an incomplete draft",
+    () => {
+      const { SHA256SUMS: _, ...files } = filesOf("a");
+      github.addRelease("a-1.0-r1", files, { draft: true, immutable: false });
+      github.tags.set("a-1.0-r1", github.main);
+    },
+    "a-1.0-r1 has a tag, but no published release and no complete draft",
+  ],
+  [
+    "a tag with a draft for another commit",
+    () => {
+      github.addRelease("a-1.0-r1", filesOf("a"), {
+        draft: true,
+        immutable: false,
+        target_commitish: "c".repeat(40),
+      });
+      github.tags.set("a-1.0-r1", github.main);
+    },
+    "a-1.0-r1 has a tag, but no published release and no complete draft",
+  ],
+  [
+    "a tag at another commit with a complete draft",
+    () => {
+      github.addRelease("a-1.0-r1", filesOf("a"), { draft: true, immutable: false });
+      github.tags.set("a-1.0-r1", "c".repeat(40));
+    },
+    `a-1.0-r1 has a tag, but no published release, and the tag is at ${"c".repeat(40)}`,
+  ],
+  [
     "two drafts",
     () => {
       github.addRelease("a-1.0-r1", {}, { draft: true });
@@ -213,4 +266,122 @@ test("stops after the first release if the repository allows changes", async () 
   github.immutableReleases = false;
   await expect(run()).rejects.toThrow("a-1.0-r1 is published, but not immutable");
   expect(github.releases).toHaveLength(1);
+});
+
+/** Makes the first request fail, before or after it takes effect. */
+function failOnce<Args extends unknown[], Result>(
+  request: (...args: Args) => Promise<Result>,
+  tookEffect: boolean,
+): (...args: Args) => Promise<Result> {
+  let failed = false;
+  return async (...args) => {
+    if (failed) return request(...args);
+    failed = true;
+    if (tookEffect) await request(...args);
+    throw new TemporaryError("status 500");
+  };
+}
+
+const failures: Record<string, (tookEffect: boolean) => void> = {
+  saveDraft: (tookEffect) => {
+    github.saveDraft = failOnce(github.saveDraft.bind(github), tookEffect);
+  },
+  upload: (tookEffect) => {
+    github.upload = failOnce(github.upload.bind(github), tookEffect);
+  },
+  deleteAsset: (tookEffect) => {
+    github.addRelease("a-1.0-r1", { SHA256SUMS: "old" }, { draft: true, immutable: false });
+    github.deleteAsset = failOnce(github.deleteAsset.bind(github), tookEffect);
+  },
+  publish: (tookEffect) => {
+    github.publish = failOnce(github.publish.bind(github), tookEffect);
+  },
+};
+
+test.each<[string, string, () => void]>(
+  Object.entries(failures).flatMap(([method, prepare]) => [
+    [method, "had no effect", () => prepare(false)],
+    [method, "took effect", () => prepare(true)],
+  ]),
+)("continues after a failed %s that %s", async (_method, _effect, prepare) => {
+  prepare();
+  await run();
+  expect(waits).toEqual([2000]);
+  expect(output).toContain("a-1.0-r1 is tried again after a temporary error: status 500");
+  expect(github.releases).toMatchObject([
+    { tag_name: "a-1.0-r1", draft: false, immutable: true },
+    { tag_name: "b-1.0-r1", draft: false, immutable: true },
+  ]);
+  expect(github.writes.filter((write) => write.startsWith("publish"))).toEqual([
+    "publish a-1.0-r1",
+    "publish b-1.0-r1",
+  ]);
+});
+
+test("publishes the draft after a request that only created the tag", async () => {
+  const writes = await writesWithoutFailure();
+  breakPublish(1);
+  await run();
+  expect(waits).toEqual([2000]);
+  expect(github.releases).toMatchObject([{ draft: false }, { draft: false }]);
+  expect(github.writes).toEqual(writes);
+});
+
+test("a second run publishes the draft of a run that gave up", async () => {
+  const writes = await writesWithoutFailure();
+  breakPublish(4);
+  await expect(run()).rejects.toThrow("status 500");
+  expect(waits).toEqual([2000, 8000, 20_000]);
+  expect(github.releases).toMatchObject([{ tag_name: "a-1.0-r1", draft: true }]);
+  expect(github.tags.get("a-1.0-r1")).toBe(github.main);
+
+  await run();
+  expect(github.releases).toMatchObject([{ draft: false }, { draft: false }]);
+  expect(github.writes).toEqual(writes);
+});
+
+test("does not try again after an error that is not temporary", async () => {
+  let requests = 0;
+  github.publish = async () => {
+    requests++;
+    throw new Error("status 422");
+  };
+  await expect(run()).rejects.toThrow("status 422");
+  expect(requests).toBe(1);
+  expect(waits).toEqual([]);
+});
+
+test.each<[string, () => void]>([
+  ["before", () => (github.main = "c".repeat(40))],
+  [
+    "during",
+    () => {
+      const release = github.release.bind(github);
+      github.release = async (id) => {
+        github.main = "c".repeat(40);
+        return release(id);
+      };
+    },
+  ],
+])("does not publish when main moves %s the next try", async (_, move) => {
+  breakPublish(1);
+  const broken = github.publish.bind(github);
+  github.publish = async (id) => {
+    move();
+    return broken(id);
+  };
+  await expect(run()).rejects.toThrow(`but main is at ${"c".repeat(40)}`);
+  expect(waits).toEqual([2000]);
+  expect(github.releases).toMatchObject([{ draft: true }]);
+});
+
+test("a dry run accepts a tag without a release only at this commit", async () => {
+  github.tags.set("a-1.0-r1", github.main);
+  await run(true);
+  expect(output).toContainEqual(expect.stringContaining("needs the complete draft"));
+  expect(output).toContainEqual(expect.stringContaining("would publish a-1.0-r1"));
+
+  github.tags.set("a-1.0-r1", "c".repeat(40));
+  await expect(run(true)).rejects.toThrow("a-1.0-r1 has a tag, but no published release");
+  expect(github.writes).toEqual([]);
 });
