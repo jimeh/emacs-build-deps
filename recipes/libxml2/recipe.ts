@@ -25,8 +25,10 @@ export const libxml2: PackageRecipe = {
       configure: [
         "--disable-static",
         "--without-python",
-        // The library would contain the path of a catalog in the prefix of the build.
-        "--without-catalog",
+        "--with-schematron",
+        // The library contains the path of the default catalog, which must not be in the
+        // prefix of the build. macOS has no such file, but a user can add one.
+        "--sysconfdir=/etc",
         // configure stops without this program, but only uses it for options that are off.
         "PKG_CONFIG=/usr/bin/true",
       ],

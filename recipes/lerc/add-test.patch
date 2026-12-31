@@ -1,0 +1,15 @@
+The project has a test program, but its build does not know it. This only adds a test, and
+does not change the library.
+This is needed until CMakeLists.txt of upstream runs the program as a test.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -65,3 +65,8 @@
+ configure_file(Lerc.pc.in ${CMAKE_CURRENT_BINARY_DIR}/Lerc.pc @ONLY)
+ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/Lerc.pc
+         DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
++
++enable_testing()
++add_executable(LercTest "src/LercTest/main.cpp")
++target_link_libraries(LercTest Lerc)
++add_test(NAME LercTest COMMAND LercTest)

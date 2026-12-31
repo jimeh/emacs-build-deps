@@ -12,12 +12,12 @@ export function buildContext(base: Omit<BuildContext, "configureMake" | "cmake">
       await run(["make", `-j${jobs}`, check]);
       await run(["make", "install"]);
     },
-    async cmake({ configure }) {
+    async cmake({ configure, directory = "." }) {
       const objects = join(dirname(source), "objects");
       await run([
         "cmake",
         "-S",
-        source,
+        join(source, directory),
         "-B",
         objects,
         "-G",

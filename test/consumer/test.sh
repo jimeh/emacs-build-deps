@@ -91,7 +91,7 @@ link zlib zlib
 run zlib
 loaded zlib libz.1.dylib
 link png libpng
-run png "$here/fixture.png"
+run png "$here/fixture.png" "$here/fixture-animated.png"
 loaded png libpng16.16.dylib
 loaded png libz.1.dylib
 
@@ -109,8 +109,8 @@ prefix="$moved"
 
 run jpeg "$here/fixture.jpg"
 loaded jpeg libjpeg.62.dylib
-run tiff "$here/fixture.tiff"
-for library in libtiff.6 libjpeg.62 libz.1; do
+run tiff "$here/fixture.tiff" "$work/written.tiff"
+for library in libtiff.6 libdeflate.0 libjpeg.62 libLerc.4 liblzma.5 libwebp.7 libz.1 libzstd.1; do
   loaded tiff "$library.dylib"
 done
 run webp "$here/fixture.webp" "$here/fixture-lossy.webp"

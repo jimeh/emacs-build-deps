@@ -3,7 +3,8 @@ import type { PackageRecipe } from "../index.ts";
 
 const version = "3.55.0";
 
-// Uses full-text search, a query that needs parentheses, and an R-tree.
+// Uses full-text search, a query that needs parentheses, an R-tree, and some optional
+// functions. The last two results are a limit and a default.
 const statements = `
 CREATE VIRTUAL TABLE new USING fts5(text);
 INSERT INTO new VALUES ('one'), ('two');
@@ -15,9 +16,26 @@ SELECT sqlite_version(),
   (SELECT text FROM new WHERE new MATCH 'two'),
   (SELECT count(*) FROM old WHERE old MATCH 'one AND (two OR three)'),
   (SELECT id FROM ranges WHERE low <= 5 AND high >= 5),
-  (SELECT integrity_check FROM pragma_integrity_check);
+  (SELECT integrity_check FROM pragma_integrity_check),
+  (SELECT count(*) > 0 FROM dbstat),
+  soundex('Emacs'),
+  geopoly_area('[[0,0],[1,0],[1,1],[0,1],[0,0]]'),
+  sqlite_compileoption_used('MAX_EXPR_DEPTH=10000'),
+  (SELECT secure_delete FROM pragma_secure_delete);
 `;
-const expected = `${version}|two|2|2|ok`;
+const expected = `${version}|two|2|2|ok|1|E520|1.0|1|1`;
+
+// The options and limits of Nix, for which configure has no argument.
+const definitions = [
+  // Without this, queries of FTS3 and FTS4 have another syntax than with the SQLite of
+  // macOS and of other distributions.
+  "ENABLE_FTS3_PARENTHESIS",
+  "ENABLE_UNLOCK_NOTIFY",
+  "MAX_EXPR_DEPTH=10000",
+  "MAX_VARIABLE_NUMBER=250000",
+  "SECURE_DELETE",
+  "SOUNDEX",
+];
 
 export const sqlite: PackageRecipe = {
   name: "sqlite",
@@ -52,9 +70,12 @@ export const sqlite: PackageRecipe = {
       "--fts4",
       "--fts5",
       "--rtree",
-      // Without this, queries of FTS3 and FTS4 have another syntax than with the SQLite
-      // of macOS and of other distributions.
-      "CPPFLAGS=-DSQLITE_ENABLE_FTS3_PARENTHESIS",
+      "--dbstat",
+      "--geopoly",
+      "--rbu",
+      "--scanstatus",
+      "--session",
+      `CPPFLAGS=${definitions.map((definition) => `-DSQLITE_${definition}`).join(" ")}`,
     ]);
     await run(["make", `-j${jobs}`]);
     await run(["make", "install"]);

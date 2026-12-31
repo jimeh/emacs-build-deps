@@ -204,6 +204,8 @@ that need more programs. `test/consumer` uses all of them too.
 | ----------- | ------------------------------------------------------------------------------------ |
 | libgccjit   | Compiles and runs an example. [Its section](#how-it-is-built) says why               |
 | libwebp     | Encodes a picture without loss, decodes it, and compares both                        |
+| lerc        | The test program of the project, which a patch adds to its build                     |
+| zstd        | The tests of the library, with less time for random input, and without the program   |
 | sqlite      | Runs statements with full-text search and an R-tree, and compares the result         |
 | tree-sitter | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library |
 
@@ -366,26 +368,42 @@ such as those of `zip -X`, and then the signature of the application is not vali
 
 ## Image and data libraries
 
-The packages have what Emacs uses, and what people often meet. Other optional features are off,
-because each one costs another package or more code to keep up to date.
+The packages can do at least what the libraries of Nix can do that the
+[builds of Emacs](https://github.com/jimeh/build-emacs-for-macos) used before. This is also why
+some packages have more than Emacs itself calls. When you add or update a package, compare its
+options with the recipe in Nixpkgs. Other optional features are off, because each one costs
+another package or more code to keep up to date.
 
 By default, Emacs for macOS decodes images with the system before it uses these libraries. The
 option `--with-native-image-api` is on, and Emacs 29 to 32 then decode JPEG, PNG, GIF, and TIFF
 that way. So libjpeg-turbo, libtiff, and giflib only do this work in an Emacs that was configured
 with `--without-native-image-api`.
 
-| Package       | What is left out                                        | What a user of Emacs loses                                                                                                                     |
-| ------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| libtiff       | LERC, LZMA2, ZSTD, WebP, and JBIG                       | TIFF files with these kinds of compression, mostly from maps, archives, and fax. With the image API of the system, macOS decides what it reads |
-| libtiff       | libdeflate                                              | Some speed                                                                                                                                     |
-| libjpeg-turbo | The TurboJPEG API                                       | Nothing. Emacs uses the API of libjpeg                                                                                                         |
-| libwebp       | libwebpmux, which writes animations, and libwebpdecoder | Nothing. Emacs only reads WebP                                                                                                                 |
-| lcms2         | The plugins with the GPL license                        | Some speed                                                                                                                                     |
-| sqlite        | GeoPoly, sessions, `dbstat`, STAT4, ICU, higher limits  | SQL that uses these                                                                                                                            |
-| libxml2       | Compressed files, catalogs, and ICU                     | Encodings that only ICU knows. Emacs passes the text itself, and needs no files or catalogs                                                    |
+Some features only come from another package or a patch:
+
+- libtiff uses xz, zstd, lerc, and libwebp for more kinds of compression, and libdeflate for speed.
+  Nothing else needs xz, zstd, lerc, and libdeflate today.
+- libpng has the patch of the project libpng-apng for animated PNG files. An update of libpng has
+  to wait until there is a patch for that version.
+
+These are left out. Except for the first one, they are also not in the libraries of Nix that the
+builds of Emacs used, or not in the application:
+
+| Package       | What is left out                                        | What a user of Emacs loses                                       |
+| ------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
+| sqlite        | The SQL function `fts3_tokenizer`                       | Nothing. Emacs cannot use it, and SQLite warns that it is unsafe |
+| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`       | SQL that uses these                                              |
+| libtiff       | JBIG                                                    | TIFF files with this kind of compression, mostly from fax        |
+| libjpeg-turbo | The TurboJPEG API                                       | Nothing. Emacs uses the API of libjpeg                           |
+| libwebp       | libwebpmux, which writes animations, and libwebpdecoder | Nothing. Emacs only reads WebP                                   |
+| lcms2         | The plugins with the GPL license                        | Some speed                                                       |
+| libxml2       | Compressed files, and ICU                               | Encodings that only ICU knows. Emacs passes the text itself      |
 
 - libxml2 uses the iconv of macOS for all encodings that it does not know itself.
+- libxml2 looks for the default catalogs in `/etc/xml` and `/etc/sgml`, which macOS does not have.
+  `XML_CATALOG_FILES` can name others.
 - SQLite can load extensions, which the one of macOS cannot. That is the reason for the package.
+  It overwrites deleted data with zeros, and accepts longer queries than usual, as in Nix.
   Its syntax for queries of FTS3 and FTS4 is the one with parentheses, as in the SQLite of macOS.
 - `libwebpdemux.pc` also names libwebp. Emacs 29 and 30 ask only for the first one, and use both.
 

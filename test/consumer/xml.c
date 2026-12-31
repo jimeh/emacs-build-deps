@@ -27,6 +27,10 @@ int main(void) {
   static const char html[] = "<!DOCTYPE html><html><body><p>" KOI8;
 
   LIBXML_TEST_VERSION
+  if (!xmlHasFeature(XML_WITH_CATALOG) || !xmlHasFeature(XML_WITH_SCHEMATRON)) {
+    fprintf(stderr, "the support for catalogs or Schematron is missing\n");
+    return 1;
+  }
   if (check("XML", xmlReadMemory(xml, sizeof xml - 1, "a.xml", NULL, XML_PARSE_NONET))) return 1;
   if (check("HTML", htmlReadMemory(html, sizeof html - 1, "a.html", "KOI8-R", HTML_PARSE_NONET)))
     return 1;

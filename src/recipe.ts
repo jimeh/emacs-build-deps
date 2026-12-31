@@ -86,6 +86,8 @@ export interface BuildContext {
   cmake: (options: {
     /** Arguments of `cmake` besides the prefix and the kind of build. */
     configure: readonly string[];
+    /** Where CMakeLists.txt is, if not at the top of the source. */
+    directory?: string;
   }) => Promise<void>;
 }
 

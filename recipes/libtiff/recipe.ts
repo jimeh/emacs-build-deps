@@ -23,7 +23,7 @@ export const libtiff: PackageRecipe = {
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   buildDependencies: [],
-  runtimeDependencies: ["libjpeg-turbo", "zlib"],
+  runtimeDependencies: ["lerc", "libdeflate", "libjpeg-turbo", "libwebp", "xz", "zlib", "zstd"],
   systemLibraries: [],
   libraries: [{ file: "libtiff.6.dylib", links: ["libtiff.dylib"] }],
   headers: ["tiff.h", "tiffconf.h", "tiffio.h", "tiffvers.h"],
@@ -36,13 +36,7 @@ export const libtiff: PackageRecipe = {
         "--disable-opengl",
         "--disable-docs",
         "--disable-contrib",
-        // docs/design.md says what these are for, and why they are missing.
         "--disable-jbig",
-        "--disable-lerc",
-        "--disable-libdeflate",
-        "--disable-lzma",
-        "--disable-webp",
-        "--disable-zstd",
       ],
       check: "check",
     });
