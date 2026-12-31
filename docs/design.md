@@ -485,9 +485,6 @@ Only Nix has that variable, and this library ignores it.
 - Without the first one, libdbus asks launchd for the socket of the session bus. It runs `launchctl`
   from `PATH` for that, and also does so when a program only wants the system bus. The variable in
   launchd is `DBUS_LAUNCHD_SESSION_BUS_SOCKET`, which the service of Homebrew's D-Bus sets.
-- Before libdbus runs `launchctl`, it closes all files in the new process. Upstream tries every number up
-  to the limit of open files, so a program with a very high limit hangs for minutes. A patch closes only
-  the files that are open.
 - Emacs refuses to use the session bus if `DBUS_SESSION_BUS_ADDRESS` is not set. Set it to
   `launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET`, and libdbus asks launchd too.
 - The address `autolaunch:` is an error. It only starts a bus through X11, which is off.
