@@ -174,6 +174,8 @@ export class FakeGitHub implements GitHub {
   /** The names of the methods that changed something, in order. */
   writes: string[] = [];
   lookups: string[] = [];
+  /** Runs before every read of a release or a commit, with the name of the method. */
+  beforeRead: (method: string) => Promise<void> = async () => {};
   #contents = new Map<number, Uint8Array>();
   #nextId = 1;
 
@@ -219,19 +221,23 @@ export class FakeGitHub implements GitHub {
   }
 
   async publishedRelease(tag: string): Promise<Release | undefined> {
+    await this.beforeRead("publishedRelease");
     this.lookups.push(tag);
     return this.releases.find((r) => r.tag_name === tag && !r.draft);
   }
 
   async listReleases(): Promise<Release[]> {
+    await this.beforeRead("listReleases");
     return structuredClone(this.releases);
   }
 
   async release(id: number): Promise<Release> {
+    await this.beforeRead("release");
     return structuredClone(this.#find(id));
   }
 
   async commitOf(ref: string): Promise<string | undefined> {
+    await this.beforeRead("commitOf");
     if (ref === "heads/main") return this.main;
     return this.tags.get(ref.replace(/^tags\//, ""));
   }
@@ -255,7 +261,8 @@ export class FakeGitHub implements GitHub {
 
   async upload({ id }: Release, name: string, file: string): Promise<void> {
     this.writes.push(`upload ${name}`);
-    const { assets } = this.#find(id);
+    const { assets, immutable } = this.#find(id);
+    if (immutable) throw new Error("the release is immutable");
     if (assets.some((asset) => asset.name === name)) {
       throw new Error(`${name} already exists`);
     }
@@ -265,6 +272,9 @@ export class FakeGitHub implements GitHub {
   async deleteAsset({ id, name }: Asset): Promise<void> {
     this.writes.push(`deleteAsset ${name}`);
     for (const release of this.releases) {
+      if (release.immutable && release.assets.some((asset) => asset.id === id)) {
+        throw new Error("the release is immutable");
+      }
       release.assets = release.assets.filter((asset) => asset.id !== id);
     }
   }
@@ -272,6 +282,8 @@ export class FakeGitHub implements GitHub {
   async publish(id: number): Promise<void> {
     const release = this.#find(id);
     this.writes.push(`publish ${release.tag_name}`);
+    const other = this.releases.find((r) => r.tag_name === release.tag_name && !r.draft);
+    if (other && other !== release) throw new Error(`${release.tag_name} is published already`);
     release.draft = false;
     release.immutable = this.immutableReleases;
     // GitHub keeps a tag that is already there.

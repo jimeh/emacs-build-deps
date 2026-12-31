@@ -64,6 +64,10 @@ export async function publish(options: {
     if (manifest.tag !== tag) fail(`has the manifest of ${manifest.tag}`);
     const expected = releaseAssets(manifest, text);
 
+    // Look for the release last. A publish request that failed can still take
+    // effect between these reads, and then the release is found.
+    const tagCommit = await github.commitOf(`tags/${tag}`);
+    if (!dryRun) releases ??= await github.listReleases();
     const existing = await github.publishedRelease(tag);
     if (existing) {
       requireImmutable(existing);
@@ -86,9 +90,8 @@ export async function publish(options: {
       fail(
         `has a tag, but no published release${detail}. GitHub does not allow the tag of a deleted immutable release again, so raise the revision`,
       );
-    const leftoverTag = await github.commitOf(`tags/${tag}`);
-    if (leftoverTag && leftoverTag !== manifest.commit) {
-      refuseTag(`, and the tag is at ${leftoverTag}, not ${manifest.commit}`);
+    if (tagCommit && tagCommit !== manifest.commit) {
+      refuseTag(`, and the tag is at ${tagCommit}, not ${manifest.commit}`);
     }
     for (const { dependencies } of Object.values(manifest.platforms)) {
       for (const { tag: dependency, archiveSha256 } of dependencies) {
@@ -101,7 +104,7 @@ export async function publish(options: {
     }
 
     if (dryRun) {
-      if (leftoverTag) {
+      if (tagCommit) {
         log(
           `${tag} has a tag, but no published release. A real run needs the complete draft of the run that failed`,
         );
@@ -111,18 +114,17 @@ export async function publish(options: {
       return;
     }
 
-    releases ??= await github.listReleases();
-    const drafts = releases.filter((r) => r.draft && r.tag_name === tag);
-    if (drafts.length > 1) fail("has more than one draft. Delete them");
-    let draft = drafts[0];
-    const complete =
-      draft?.target_commitish === manifest.commit &&
-      assetProblems(draft.assets, expected).length === 0;
+    const drafts = releases!.filter((r) => r.draft && r.tag_name === tag);
+    let draft = drafts.find(
+      ({ target_commitish, assets }) =>
+        target_commitish === manifest.commit && assetProblems(assets, expected).length === 0,
+    );
     // A draft is only published after all its files were checked. So a publish
     // request that created the tag and then failed left a complete draft.
-    if (leftoverTag && !complete) refuseTag(" and no complete draft of this commit");
-    if (!draft || !complete) {
-      draft = await github.saveDraft(draft?.id, {
+    if (tagCommit && !draft) refuseTag(" and no complete draft of this commit");
+    if (!draft) {
+      if (drafts.length > 1) fail("has more than one draft, and none is complete. Delete them");
+      draft = await github.saveDraft(drafts[0]?.id, {
         tag,
         commit: manifest.commit,
         body: releaseNotes(manifest),

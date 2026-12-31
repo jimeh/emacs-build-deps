@@ -107,7 +107,7 @@ Some failures need a person:
 | Is published, but not immutable            | See below                                                                                       |
 | Is published from another recipe           | Raise the `revision` of the package                                                             |
 | Has a tag, but no published release        | See below                                                                                       |
-| Has more than one draft                    | Delete the drafts, and start the workflow again                                                 |
+| Has more than one draft                    | None of them is complete. Delete the drafts, and start the workflow again                       |
 | Is from a commit, but main is at another   | Start the workflow again on the newest commit                                                   |
 | Is already published, but with other files | An earlier run published another build. Start the whole workflow again, not only the failed job |
 | The platforms do not agree                 | A release was published during the build. Start the workflow again                              |

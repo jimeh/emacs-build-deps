@@ -97,18 +97,17 @@ export function connect(
   async function send(url: string, init: RequestInit): Promise<Uint8Array | undefined> {
     const request = `${init.method ?? "GET"} ${url}`;
     let response: Response;
-    let body: Uint8Array;
     try {
       response = await fetch(url, init);
       if (response.status === 404) return undefined;
       // The connection can also drop here.
-      body = await response.bytes();
+      if (response.ok) return await response.bytes();
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
       throw new TemporaryError(`${request}: ${reason}`, { cause });
     }
-    if (response.ok) return body;
-    const message = `${request}: status ${response.status}: ${new TextDecoder().decode(body)}`;
+    const reason = await response.text().catch(() => "the connection dropped");
+    const message = `${request}: status ${response.status}: ${reason}`;
     throw response.status >= 500 ? new TemporaryError(message) : new Error(message);
   }
 

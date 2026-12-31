@@ -185,6 +185,14 @@ test.each([401, 403, 404, 422, 429])("asks only once after the status %d", async
   expect(urls).toHaveLength(1);
 });
 
+test("a permanent error stays permanent if its body breaks off", async () => {
+  const { github, urls } = failing(() => new Response(brokenOff().body, { status: 422 }));
+  const error = await github.release(7).catch((e: unknown) => e);
+  expect(error).toHaveProperty("message", expect.stringContaining("status 422"));
+  expect(error).not.toBeInstanceOf(TemporaryError);
+  expect(urls).toHaveLength(1);
+});
+
 test.each<[string, (github: GitHub) => Promise<unknown>]>([
   ["saveDraft", (github) => github.saveDraft(7, { tag: "a-1.0-r1", commit, body: "" })],
   ["upload", (github) => github.upload(release, "file", import.meta.path)],

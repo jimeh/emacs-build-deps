@@ -318,13 +318,68 @@ test.each<[string, string, () => void]>(
   ]);
 });
 
-test("publishes the draft after a request that only created the tag", async () => {
+test.each([
+  ["had no effect", () => failures["publish"]!(false)],
+  ["only created the tag", () => breakPublish(1)],
+])("does not change a complete draft after a publish request that %s", async (_, prepare) => {
   const writes = await writesWithoutFailure();
-  breakPublish(1);
+  prepare();
   await run();
   expect(waits).toEqual([2000]);
   expect(github.releases).toMatchObject([{ draft: false }, { draft: false }]);
   expect(github.writes).toEqual(writes);
+});
+
+// GitHub can finish a request after it answered with an error.
+test.each(
+  ["commitOf", "listReleases", "publishedRelease", "release"].flatMap((read) => [
+    [read, "had no effect until then", false] as const,
+    [read, "already created the tag", true] as const,
+  ]),
+)("continues if a draft is published late, before %s, and the request %s", async (read, _, tag) => {
+  const original = github.publish.bind(github);
+  let failed = false;
+  github.publish = async (id) => {
+    if (failed) return original(id);
+    failed = true;
+    if (tag) github.tags.set("a-1.0-r1", github.main);
+    let pending = true;
+    github.beforeRead = async (method) => {
+      if (method !== read || !pending) return;
+      pending = false;
+      await original(id);
+    };
+    throw new TemporaryError("status 500");
+  };
+  await run();
+  expect(waits).toEqual([2000]);
+  expect(github.releases).toMatchObject([
+    { tag_name: "a-1.0-r1", draft: false, assets: { length: 5 } },
+    { tag_name: "b-1.0-r1", draft: false, assets: { length: 5 } },
+  ]);
+  expect(github.writes.filter((write) => write.startsWith("saveDraft"))).toHaveLength(2);
+});
+
+test("uses the complete draft if a failed request left another one", async () => {
+  github.addRelease("a-1.0-r1", {}, { draft: true, immutable: false });
+  github.addRelease("a-1.0-r1", filesOf("a"), { draft: true, immutable: false });
+  github.tags.set("a-1.0-r1", github.main);
+  await run();
+  expect(github.releases).toMatchObject([
+    { tag_name: "a-1.0-r1", draft: true },
+    { tag_name: "a-1.0-r1", draft: false },
+    { tag_name: "b-1.0-r1", draft: false },
+  ]);
+  expect(github.writes[0]).toBe("publish a-1.0-r1");
+});
+
+test("stops if GitHub published with a tag at another commit", async () => {
+  const original = github.publish.bind(github);
+  github.publish = async (id) => {
+    github.tags.set("a-1.0-r1", "c".repeat(40));
+    return original(id);
+  };
+  await expect(run()).rejects.toThrow(`but its tag is at ${"c".repeat(40)}`);
 });
 
 test("a second run publishes the draft of a run that gave up", async () => {
