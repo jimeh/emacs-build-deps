@@ -52,8 +52,9 @@ gh workflow run release.yml --field publish=true
 ```
 
 This builds or reuses all packages, tests them, and publishes each one that has no release
-yet, dependencies first. GitHub never marks one of them as the latest release, because they
-belong to different packages.
+yet, dependencies first. The workflow asks GitHub not to mark a release as the latest one. GitHub
+still shows the label "Latest" on one of them. It means nothing here, because the releases belong
+to different packages.
 
 Do not merge anything until the workflow is done. It publishes only the newest commit of
 `main`, so that nothing becomes public that was already replaced.

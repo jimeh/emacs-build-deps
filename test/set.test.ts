@@ -90,6 +90,17 @@ test("a dependency must be in the set", () => {
   expect(checkSet([b], platform, "12.0")).toEqual(["b-1.0-r1: a is not in the set"]);
 });
 
+test("a dependency must have only one release in the set", () => {
+  const b = makeManifest(makeRecipe("b", { runtimeDependencies: ["a"] }), {
+    dependencies: [oldA],
+  });
+  const newA = otherA({ version: "2.0" });
+  expect(checkSet([oldA, newA], platform, "12.0")).toEqual([]);
+  expect(checkSet([oldA, newA, b], platform, "12.0")).toEqual([
+    "b-1.0-r1: needs only one a, but the set has a-1.9-r2 and a-2.0-r2",
+  ]);
+});
+
 test("a package must not need a newer system than the configured one", () => {
   expect(checkSet([oldA], platform, "11.0")).toEqual([
     "a-1.9-r2: has the deployment target 12.0, which is above 11.0",

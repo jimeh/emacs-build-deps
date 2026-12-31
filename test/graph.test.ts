@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { recipes } from "../recipes/index.ts";
 import { buildInputs, inOrder, validate } from "../src/graph.ts";
-import type { Recipe } from "../src/recipe.ts";
+import { type Recipe, type Registry, releaseTag } from "../src/recipe.ts";
 import { makeRecipe } from "./helpers.ts";
 
 function registry(...list: Recipe[]): Record<string, Recipe> {
@@ -13,7 +13,27 @@ test("the recipes of this repository are valid", () => {
   expect(inOrder(recipes, ["libpng"]).map(({ name }) => name)).toEqual(["zlib", "libpng"]);
 });
 
-test.each<[string, Record<string, Recipe>, string]>([
+test("all versions of a package are in order, the oldest first", () => {
+  const versions = ["1.10", "1.9"].map((version) => makeRecipe("a", { version }));
+  const graph = { b: makeRecipe("b"), a: versions };
+  validate(graph);
+  expect(inOrder(graph, ["b", "a"]).map(releaseTag)).toEqual(["a-1.9-r1", "a-1.10-r1", "b-1.0-r1"]);
+});
+
+test.each<[string, Registry, string]>([
+  [
+    "two recipes with the same version",
+    { a: [makeRecipe("a"), makeRecipe("a", { revision: 2 })] },
+    "a: two recipes have the version 1.0",
+  ],
+  [
+    "a dependency with several versions",
+    {
+      a: [makeRecipe("a"), makeRecipe("a", { version: "2.0" })],
+      b: makeRecipe("b", { runtimeDependencies: ["a"] }),
+    },
+    "a has several versions, so no package can depend on it",
+  ],
   [
     "a cycle",
     registry(

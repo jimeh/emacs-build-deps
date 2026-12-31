@@ -1,0 +1,16 @@
+Emacs 29 and 30 ask pkg-config only for libwebpdemux, but also call WebPGetInfo from
+libwebp. If that does not link, their configure script wants libwebpdecoder, which this
+package does not have, and turns WebP off.
+This is needed until Emacs 30 is no longer supported, or until upstream lists libwebp in
+the public field.
+
+--- a/src/demux/libwebpdemux.pc.in
++++ b/src/demux/libwebpdemux.pc.in
+@@ -6,6 +6,6 @@
+ Name: libwebpdemux
+ Description: Library for parsing the WebP graphics format container
+ Version: @PACKAGE_VERSION@
+-Requires.private: libwebp >= 0.2.0
++Requires: libwebp >= 0.2.0
+ Cflags: -I${includedir}
+ Libs: -L${libdir} -l@webp_libname_prefix@webpdemux

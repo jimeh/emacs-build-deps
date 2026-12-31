@@ -1,0 +1,18 @@
+The `head` of macOS does not know the option --bytes, and has no way to leave out the
+last bytes. Without this, one test fails.
+This is needed until the tests of upstream work with the `head` of BSD.
+
+--- a/tests/makefile
++++ b/tests/makefile
+@@ -106,9 +106,9 @@
+ 
+ giffix-rebuild:
+ 	@echo "Rebuilding giffix test."
+-	@head --bytes=-20 <$(PICS)/treescap.gif | $(UTILS)/giffix 2>/dev/null | $(UTILS)/gifbuild -d >giffixed.ico
++	@head -c $$(($$(wc -c <$(PICS)/treescap.gif) - 20)) <$(PICS)/treescap.gif | $(UTILS)/giffix 2>/dev/null | $(UTILS)/gifbuild -d >giffixed.ico
+ giffix-regress:
+-	@head --bytes=-20 <$(PICS)/treescap.gif | $(UTILS)/giffix 2>/dev/null | $(UTILS)/gifbuild -d | ./tapdiffer "giffix: Testing giffix behavior" giffixed.ico
++	@head -c $$(($$(wc -c <$(PICS)/treescap.gif) - 20)) <$(PICS)/treescap.gif | $(UTILS)/giffix 2>/dev/null | $(UTILS)/gifbuild -d | ./tapdiffer "giffix: Testing giffix behavior" giffixed.ico
+ 
+ gifinto-regress:
+ 	@rm -f $@.giflib.tmp

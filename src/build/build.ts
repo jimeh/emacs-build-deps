@@ -27,6 +27,7 @@ import {
   targetFlags,
   type Toolchain,
 } from "./macos/toolchain.ts";
+import { downloadedTools, type Tool } from "./macos/tools.ts";
 import { run } from "./run.ts";
 import { buildContext } from "./steps.ts";
 
@@ -41,25 +42,33 @@ export function hostPlatform(): Platform {
 }
 
 export async function createBuilder(options: {
-  /** The directory for downloaded sources. */
+  /** The directory for downloaded sources and tools. */
   sources: string;
   commit: string;
   jobs: number;
 }): Promise<Builder> {
   const toolchain = await findToolchain();
   return {
-    environment: (recipe) => describeToolchain(toolchain, recipe),
+    environment: (recipe) => describeToolchain(toolchain, recipe, hostPlatform()),
     async build(request) {
       const { source } = request.recipe;
       const sourceFile = await fetchSource(source, options.sources);
-      return build({ ...options, ...request, toolchain, sourceFile });
+      const tools: BuildTool[] = [];
+      for (const tool of Object.values(downloadedTools(request.recipe, request.platform))) {
+        tools.push({ ...tool, file: await fetchSource(tool, options.sources) });
+      }
+      return build({ ...options, ...request, toolchain, sourceFile, tools });
     },
   };
 }
 
+/** A tool with its downloaded archive. */
+export type BuildTool = Tool & { file: string };
+
 type Build = BuildRequest & {
   toolchain: Toolchain;
   sourceFile: string;
+  tools: readonly BuildTool[];
   commit: string;
   jobs: number;
 };
@@ -99,6 +108,7 @@ async function build(options: Build): Promise<string> {
 
   const inputs = await unpackInputs(options, runIsolated);
   const source = await unpackSource(options, runIsolated);
+  const toolDirectories = await unpackTools(options.tools, work, runIsolated);
   const flags = compilerFlags(options, arch, inputs);
   await recipe.build(
     buildContext({
@@ -112,6 +122,7 @@ async function build(options: Build): Promise<string> {
           CC: toolchain.cc,
           CXX: toolchain.cxx,
           MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
+          PATH: [...toolDirectories, toolchain.env.PATH].join(":"),
           ...flags,
         }),
     }),
@@ -225,6 +236,30 @@ async function unpackInputs(
     await runIsolated(["/usr/bin/tar", "-xf", file, "-C", prefix]);
   }
   return prefixes;
+}
+
+/** Unpacks the tools into the work directory, and returns where their programs are. */
+export async function unpackTools(
+  tools: readonly BuildTool[],
+  work: string,
+  runIsolated: RunIsolated,
+): Promise<string[]> {
+  const directories: string[] = [];
+  for (const [i, { file, directory, programs }] of tools.entries()) {
+    const unpacked = join(work, "tools", `${i}`);
+    await mkdir(unpacked, { recursive: true });
+    const copy = join(work, "tools", basename(file));
+    await copyFile(file, copy);
+    await runIsolated(["/usr/bin/tar", "-xf", copy, "-C", unpacked]);
+    const path = join(unpacked, directory);
+    for (const program of programs) {
+      if (!Bun.which(program, { PATH: path })) {
+        throw new Error(`${basename(file)} has no program ${directory}/${program}`);
+      }
+    }
+    directories.push(path);
+  }
+  return directories;
 }
 
 async function unpackSource(

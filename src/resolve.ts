@@ -66,6 +66,7 @@ export async function resolve(options: {
   await mkdir(store, { recursive: true });
   await mkdir(workParent, { recursive: true });
   const code = await buildCodeDigest(options.root);
+  // By tag, because a package can have several versions.
   const packages = new Map<string, Package>();
 
   for (const recipe of inOrder(registry, options.names)) {
@@ -95,7 +96,7 @@ export async function resolve(options: {
       const directory = join(cache, "published", tag);
       await loadOnce(join(directory, archive.file), archive.sha256, () => github.download(asset));
       await Bun.write(join(directory, "manifest.json"), text);
-      packages.set(recipe.name, {
+      packages.set(tag, {
         recipe,
         state: "published",
         manifest,
@@ -105,7 +106,7 @@ export async function resolve(options: {
     }
 
     const environment = await builder.environment(recipe);
-    const inputs = buildInputs(registry, recipe).map(({ name }) => packages.get(name)!);
+    const inputs = buildInputs(registry, recipe).map((input) => packages.get(releaseTag(input))!);
     const key = buildKey({
       recipe: digests,
       platform,
@@ -142,7 +143,7 @@ export async function resolve(options: {
       manifest = await addEntry(finished, directory, key, platform);
       await rm(work, { recursive: true });
     }
-    packages.set(recipe.name, { recipe, state, manifest, directory });
+    packages.set(tag, { recipe, state, manifest, directory });
   }
   return [...packages.values()];
 }

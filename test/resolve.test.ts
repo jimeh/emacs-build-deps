@@ -3,6 +3,7 @@ import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { sha256 } from "../src/files.ts";
 import { formatManifest, type Manifest } from "../src/manifest.ts";
+import { recipesOf } from "../src/graph.ts";
 import { type Recipe, recipeDigests, releaseTag } from "../src/recipe.ts";
 import { checksumFile } from "../src/release.ts";
 import { type Builder, type Package, resolve } from "../src/resolve.ts";
@@ -24,7 +25,7 @@ let warnings: string[];
 let sdk: string;
 /** Each build gives another archive, as real ones can. */
 let archiveContent: () => string;
-let registry: Record<string, Recipe>;
+let registry: Record<string, Recipe | Recipe[]>;
 
 beforeEach(async () => {
   root = await temporaryDirectory();
@@ -103,9 +104,9 @@ async function states(names?: string[]): Promise<string[]> {
   return packages.map(({ recipe, state }) => `${recipe.name} ${state}`);
 }
 
-/** Publishes a package as it is in the registry now. */
+/** Publishes a package as it is in the registry now, or its oldest version. */
 async function publishRelease(name: string, immutable = true): Promise<void> {
-  const recipe = registry[name]!;
+  const recipe = recipesOf(registry, name)[0]!;
   const manifest = makeManifest(recipe, {
     recipe: await recipeDigests(recipe, join(root, "recipes", name)),
   });
@@ -206,7 +207,7 @@ test("the first of two builds with the same key stays", async () => {
   const key = sha256("key");
   const entry = join(root, "store/a-key");
   const [first, second] = await Promise.all(
-    ["first", "second"].map((text) => finishBuild(registry["a"]!, join(root, text), text, key)),
+    ["first", "second"].map((text) => finishBuild(makeRecipe("a"), join(root, text), text, key)),
   );
   await mkdir(join(root, "store"));
   const stored = await addEntry(first!, entry, key, platform);
@@ -221,11 +222,21 @@ test("a published package is used and never built", async () => {
   expect(a!.state).toBe("published");
   const { archive } = a!.manifest.platforms[platform]!;
   expect(await Bun.file(join(a!.directory, archive.file)).text()).toBe(
-    archiveText(releaseTag(registry["a"]!), platform),
+    archiveText(releaseTag(makeRecipe("a")), platform),
   );
   expect(b!.manifest.platforms[platform]!.dependencies).toMatchObject([
     { tag: "a-1.0-r1", archiveSha256: archive.sha256 },
   ]);
+});
+
+test("the versions of a package are published and built independently", async () => {
+  registry["a"] = [makeRecipe("a", { version: "2.0" }), makeRecipe("a")];
+  delete registry["b"];
+  await publishRelease("a");
+  const releases = async () =>
+    (await run()).map(({ manifest, state }) => `${manifest.tag} ${state}`);
+  expect(await releases()).toEqual(["a-1.0-r1 published", "a-2.0-r1 built"]);
+  expect(await releases()).toEqual(["a-1.0-r1 published", "a-2.0-r1 reused"]);
 });
 
 test("a failed request is not taken for a missing release", async () => {

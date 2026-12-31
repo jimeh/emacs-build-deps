@@ -1,0 +1,15 @@
+Only the program sqlite3 uses zlib, but the library would load it too. There is no option
+to turn it off.
+This is needed until upstream links only the program with zlib, or has such an option.
+
+--- a/autosetup/sqlite-config.tcl
++++ b/autosetup/sqlite-config.tcl
+@@ -680,7 +680,7 @@
+     string.h strings.h \
+     inttypes.h
+ 
+-  if {[cc-check-includes zlib.h] && [proj-check-function-in-lib deflate z]} {
++  if {0 && [cc-check-includes zlib.h] && [proj-check-function-in-lib deflate z]} {
+     # TODO? port over the more sophisticated zlib search from the fossil auto.def
+     define HAVE_ZLIB 1
+     define LDFLAGS_ZLIB -lz

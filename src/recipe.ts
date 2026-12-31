@@ -4,6 +4,9 @@ import { canonicalJson, listFiles, sha256, sha256File } from "./files.ts";
 export const platforms = ["macos-arm64", "macos-x86_64"] as const;
 export type Platform = (typeof platforms)[number];
 
+/** The programs that src/build/macos/tools.ts can download for a build. */
+export type ToolName = "cmake" | "nasm";
+
 export interface Library {
   /** The file name that programs load, such as libz.1.dylib. */
   file: string;
@@ -30,6 +33,11 @@ export interface Recipe<Id extends string = string> {
   platforms: readonly Platform[];
   /** Programs of the system that run during the build. */
   hostTools: readonly string[];
+  /**
+   * Programs that run during the build, but that the system does not have. Nothing of
+   * them becomes part of the result.
+   */
+  downloadedTools?: Partial<Record<Platform, readonly ToolName[]>>;
   /** Packages that become part of the result: static libraries and headers. */
   buildDependencies: readonly Id[];
   /** Packages whose libraries the result loads. */
@@ -74,9 +82,17 @@ export interface BuildContext {
     /** The target of `make` that runs the tests. */
     check: string;
   }) => Promise<void>;
+  /** Runs `cmake`, the build, the tests of the package, and the installation. */
+  cmake: (options: {
+    /** Arguments of `cmake` besides the prefix and the kind of build. */
+    configure: readonly string[];
+    /** Where CMakeLists.txt is, if not at the top of the source. */
+    directory?: string;
+  }) => Promise<void>;
 }
 
-export type Registry = Readonly<Record<string, Recipe>>;
+/** The recipe of each package by its name, or one for each version that is maintained. */
+export type Registry = Readonly<Record<string, Recipe | readonly Recipe[]>>;
 
 export function releaseTag(recipe: Pick<Recipe, "name" | "version" | "revision">): string {
   return `${recipe.name}-${recipe.version}-r${recipe.revision}`;

@@ -2,13 +2,18 @@ import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { checkFiles, collectFiles } from "../src/build/files.ts";
-import { hostPlatform } from "../src/build/build.ts";
+import { checkFiles, collectFiles, relocatePkgConfig } from "../src/build/files.ts";
+import { hostPlatform, unpackTools } from "../src/build/build.ts";
 import { inspectArchive } from "../src/build/macos/archives.ts";
 import { checkAvailability } from "../src/build/macos/availability.ts";
 import { inspectLibraries, type LibraryReport, relocate } from "../src/build/macos/libraries.ts";
 import { sandbox } from "../src/build/macos/sandbox.ts";
-import { findToolchain, targetFlags, type Toolchain } from "../src/build/macos/toolchain.ts";
+import {
+  describeToolchain,
+  findToolchain,
+  targetFlags,
+  type Toolchain,
+} from "../src/build/macos/toolchain.ts";
 import { attempt, capture } from "../src/build/run.ts";
 import { makeRecipe, temporaryDirectory, writeFiles } from "./helpers.ts";
 
@@ -434,6 +439,30 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
       expect(await checkFiles(recipe, root, [work])).toEqual([]);
     });
 
+    test("makes every path of the prefix in a .pc file relative", async () => {
+      const recipe = makeRecipe("a", { pkgConfig: ["a.pc"] });
+      const install = (text: string) => writeFiles(root, { "lib/pkgconfig/a.pc": text });
+      await install(`# Made by a script
+
+prefix=${prefix}
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+sysconfdir=${prefix}-other/etc
+Libs: -L${prefix}/lib -la
+`);
+      await relocatePkgConfig(recipe, root, prefix);
+      expect(await Bun.file(join(root, "lib/pkgconfig/a.pc")).text()).toBe(`# Made by a script
+
+prefix=\${pcfiledir}/../..
+exec_prefix=\${prefix}
+libdir=\${prefix}/lib
+sysconfdir=${prefix}-other/etc
+Libs: -L\${prefix}/lib -la
+`);
+      await install(`libdir=${prefix}/lib\nprefix=${prefix}\n`);
+      await expect(relocatePkgConfig(recipe, root, prefix)).rejects.toThrow("does not begin with");
+    });
+
     test("rejects absolute paths in .pc files, but not the slashes of other text", async () => {
       const recipe = makeRecipe("a", { pkgConfig: ["a.pc"] });
       await writeFiles(prefix, {
@@ -483,6 +512,41 @@ Cflags: -I\${includedir} -isystem /usr/include
       "lib/liba.dylib links to /usr/lib/libz.dylib, outside of the package",
       "lib/pkgconfig/a.pc is missing",
     ]);
+  });
+
+  describe("downloaded tools", () => {
+    test("are part of the environment, but only on their platform", async () => {
+      const recipe = makeRecipe("a", {
+        hostTools: ["make"],
+        downloadedTools: { "macos-x86_64": ["nasm"] },
+      });
+      const intel = await describeToolchain(toolchain, recipe, "macos-x86_64");
+      const { hostTools, ...rest } = await describeToolchain(toolchain, recipe, "macos-arm64");
+      expect(Object.keys(hostTools)).toEqual(["make"]);
+      expect(intel).toEqual({
+        ...rest,
+        hostTools: {
+          ...hostTools,
+          nasm: expect.stringMatching(/^[\d.]+ from https:.* [0-9a-f]{64}$/),
+        },
+      });
+    });
+
+    test("must have their programs", async () => {
+      await writeFiles(work, { "a-1/bin/a": "#!/bin/sh\n" });
+      await capture(["/bin/chmod", "+x", join(work, "a-1/bin/a")]);
+      const file = join(work, "a.zip");
+      await capture(["/usr/bin/tar", "-a", "-cf", file, "-C", work, "a-1"]);
+      const unpack = (directory: string, programs: string[]) => {
+        const tool = { version: "1", url: "", sha256: "", file, directory, programs };
+        return unpackTools([tool], join(work, programs.join()), async (argv) => {
+          await capture(argv);
+        });
+      };
+      const [path] = await unpack("a-1/bin", ["a"]);
+      expect(await Bun.file(join(path!, "a")).exists()).toBe(true);
+      await expect(unpack("a-1/bin", ["a", "b"])).rejects.toThrow("a.zip has no program a-1/bin/b");
+    });
   });
 
   describe("sandbox", () => {

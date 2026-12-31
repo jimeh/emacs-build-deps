@@ -142,17 +142,20 @@ export async function assemble(options: {
   const manifests: Manifest[] = [];
   const newArchives = new Map<string, string>();
   for (const recipe of inOrder(registry, Object.keys(registry))) {
-    const entries = recipe.platforms.map((platform) => {
-      const entry = sets.get(platform)?.find(({ name }) => name === recipe.name);
-      if (!entry) throw new Error(`${platform} has no ${recipe.name}`);
-      return { ...entry, directory: join(builds, platform, entry.tag) };
-    });
     const tag = releaseTag(recipe);
-    for (const entry of entries) {
-      if (entry.tag !== tag) {
-        throw new Error(`the builds have ${entry.tag}, but the recipe is ${tag}. Run them again`);
+    const entries = recipe.platforms.map((platform) => {
+      const versions = (sets.get(platform) ?? []).filter(({ name }) => name === recipe.name);
+      const entry = versions.find((version) => version.tag === tag);
+      if (!entry) {
+        const found = versions.map((version) => version.tag).join(" and ");
+        throw new Error(
+          found === ""
+            ? `${platform} has no ${recipe.name}`
+            : `the builds have ${found}, but the recipe is ${tag}. Run them again`,
+        );
       }
-    }
+      return { ...entry, directory: join(builds, platform, tag) };
+    });
     const { state } = entries[0]!;
     if (entries.some((e) => e.state !== state)) {
       throw new Error(
@@ -213,11 +216,11 @@ export async function assemble(options: {
   }
 
   for (const platform of platforms) {
-    const present = new Set(sets.get(platform)?.map(({ name }) => name));
+    const present = new Set(sets.get(platform)?.map(({ tag }) => tag));
     throwProblems(
       platform,
       checkSet(
-        manifests.filter(({ name }) => present.has(name)),
+        manifests.filter(({ tag }) => present.has(tag)),
         platform,
         options.deploymentTargets[platform],
       ),

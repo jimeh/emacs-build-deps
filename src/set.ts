@@ -12,7 +12,7 @@ export function checkSet(
   deploymentTarget: string,
 ): string[] {
   const problems: string[] = [];
-  const set = new Map(manifests.map((manifest) => [manifest.name, manifest]));
+  const set = Map.groupBy(manifests, ({ name }) => name);
 
   for (const manifest of manifests) {
     const build = manifest.platforms[platform];
@@ -28,7 +28,12 @@ export function checkSet(
     }
 
     for (const wanted of build.dependencies) {
-      const found = set.get(wanted.name);
+      const [found, ...others] = set.get(wanted.name) ?? [];
+      if (found && others.length > 0) {
+        const tags = [found, ...others].map(({ tag }) => tag).join(" and ");
+        report(`needs only one ${wanted.name}, but the set has ${tags}`);
+        continue;
+      }
       const foundBuild = found?.platforms[platform];
       if (!found || !foundBuild) {
         report(`${wanted.name} is not in the set`);
