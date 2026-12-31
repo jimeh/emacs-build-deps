@@ -85,6 +85,8 @@ export const dbus: PackageRecipe = {
       ...options,
       "-Dlaunchd=disabled",
       "-Dintrusive_tests=true",
+      // Without this, many tests compare nothing.
+      "-Dasserts=true",
       objects,
     ]);
     await run(["meson.py", "compile", "-C", objects, `-j${jobs}`]);

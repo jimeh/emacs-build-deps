@@ -1,239 +1,307 @@
 Since macOS 14.4, iconv replaces a character that an old encoding does not have with a similar
 one, and reports no error. For example, it writes "Rafal" for "Rafał". For a character without
-a similar one, such as the euro sign, it still reports an error.
+a similar one, it still reports an error.
 
-These tests convert this name, and expect an error, a question mark, or an escape sequence. This
-changes only what they expect of it. All other conversions stay as they are.
+These tests convert this name, and expect an error, a question mark, or an escape sequence. With
+"ˇ" instead of "ł", they get what they expect. Like "ł", it is in ISO 8859-2, and has two bytes
+in UTF-8, so all offsets stay the same. Only the input changes, and the escape sequence for it.
 This is needed until upstream accepts the iconv of macOS, or macOS reports these characters.
 
 --- a/tests/test-striconveh.c
 +++ b/tests/test-striconveh.c
-@@ -247,7 +247,7 @@
-                                            handler,
-                                            offsets,
-                                            &result, &length);
--              switch (handler)
-+              switch (iconveh_question_mark)
-                 {
-                 case iconveh_error:
-                   ASSERT (retval == -1 && errno == EILSEQ);
-@@ -258,7 +258,7 @@
-                 case iconveh_question_mark:
-                 case iconveh_replacement_character:
+@@ -234,7 +234,7 @@
+       for (size_t h = 0; h < countof (handlers); h++)
+         {
+           enum iconv_ilseq_handler handler = handlers[h];
+-          static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
++          static const char input[] = "Rafa\267 Maszkowski"; /* Rafaˇ Maszkowski */
+           for (size_t o = 0; o < 2; o++)
+             {
+               size_t *offsets = (o ? new_offsets (strlen (input)) : NULL);
+@@ -274,7 +274,7 @@
+                   break;
+                 case iconveh_escape_sequence:
                    {
--                    static const char expected[] = "Rafa? Maszkowski";
-+                    static const char expected[] = "Rafal Maszkowski";
+-                    static const char expected[] = "Rafa\\u0142 Maszkowski";
++                    static const char expected[] = "Rafa\\u02C7 Maszkowski";
                      ASSERT (retval == 0);
                      ASSERT (length == strlen (expected));
                      ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
-@@ -538,7 +538,7 @@
-                                        handler,
-                                        offsets,
-                                        &result, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (retval == -1 && errno == EILSEQ);
-@@ -549,7 +549,7 @@
-             case iconveh_question_mark:
-             case iconveh_replacement_character:
+@@ -527,7 +527,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const char input[] = "Rafa\305\202 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\313\207 Maszkowski"; /* Rafaˇ Maszkowski */
+       for (size_t o = 0; o < 2; o++)
+         {
+           size_t *offsets = (o ? new_offsets (strlen (input)) : NULL);
+@@ -567,7 +567,7 @@
+               break;
+             case iconveh_escape_sequence:
                {
--                static const char expected[] = "Rafa? Maszkowski";
-+                static const char expected[] = "Rafal Maszkowski";
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
                  ASSERT (retval == 0);
                  ASSERT (length == strlen (expected));
                  ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
-@@ -883,7 +883,7 @@
+@@ -877,7 +877,7 @@
+       for (size_t h = 0; h < countof (handlers); h++)
+         {
+           enum iconv_ilseq_handler handler = handlers[h];
+-          static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
++          static const char input[] = "Rafa\267 Maszkowski"; /* Rafaˇ Maszkowski */
+           char *result = str_cd_iconveh (input,
+                                          (indirect
                                            ? &cdeh_88592_to_88591_indirectly
-                                           : &cdeh_88592_to_88591),
-                                          handler);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (result == NULL && errno == EILSEQ);
-@@ -891,7 +891,7 @@
-             case iconveh_question_mark:
-             case iconveh_replacement_character:
+@@ -899,7 +899,7 @@
+               break;
+             case iconveh_escape_sequence:
                {
--                static const char expected[] = "Rafa? Maszkowski";
-+                static const char expected[] = "Rafal Maszkowski";
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
                  ASSERT (result != NULL);
                  ASSERT (streq (result, expected));
                  free (result);
-@@ -1125,7 +1125,7 @@
-                                     handler,
-                                     offsets,
-                                     &result, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (retval == -1 && errno == EILSEQ);
-@@ -1136,7 +1136,7 @@
-             case iconveh_question_mark:
-             case iconveh_replacement_character:
-               {
--                static const char expected[] = "Rafa? Maszkowski";
-+                static const char expected[] = "Rafal Maszkowski";
-                 ASSERT (retval == 0);
-                 ASSERT (length == strlen (expected));
-                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
-@@ -1291,7 +1291,7 @@
-                                     handler,
-                                     offsets,
-                                     &result, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (retval == -1 && errno == EILSEQ);
-@@ -1302,7 +1302,7 @@
-             case iconveh_question_mark:
-             case iconveh_replacement_character:
-               {
--                static const char expected[] = "Rafa? Maszkowski";
-+                static const char expected[] = "Rafal Maszkowski";
-                 ASSERT (retval == 0);
-                 ASSERT (length == strlen (expected));
-                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
-@@ -1468,7 +1468,7 @@
+@@ -1114,7 +1114,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
        enum iconv_ilseq_handler handler = handlers[h];
-       static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
-       char *result = str_iconveh (input, "ISO-8859-2", "ISO-8859-1", handler);
--      switch (handler)
-+      switch (iconveh_question_mark)
+-      static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\267 Maszkowski"; /* Rafaˇ Maszkowski */
+       for (size_t o = 0; o < 2; o++)
          {
-         case iconveh_error:
-           ASSERT (result == NULL && errno == EILSEQ);
-@@ -1476,7 +1476,7 @@
-         case iconveh_question_mark:
-         case iconveh_replacement_character:
+           size_t *offsets = (o ? new_offsets (strlen (input)) : NULL);
+@@ -1152,7 +1152,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (retval == 0);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
+@@ -1280,7 +1280,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const char input[] = "Rafa\305\202 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\313\207 Maszkowski"; /* Rafaˇ Maszkowski */
+       for (size_t o = 0; o < 2; o++)
+         {
+           size_t *offsets = (o ? new_offsets (strlen (input)) : NULL);
+@@ -1320,7 +1320,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (retval == 0);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
+@@ -1466,7 +1466,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\267 Maszkowski"; /* Rafaˇ Maszkowski */
+       char *result = str_iconveh (input, "ISO-8859-2", "ISO-8859-1", handler);
+       switch (handler)
+         {
+@@ -1484,7 +1484,7 @@
+           break;
+         case iconveh_escape_sequence:
            {
--            static const char expected[] = "Rafa? Maszkowski";
-+            static const char expected[] = "Rafal Maszkowski";
+-            static const char expected[] = "Rafa\\u0142 Maszkowski";
++            static const char expected[] = "Rafa\\u02C7 Maszkowski";
              ASSERT (result != NULL);
              ASSERT (streq (result, expected));
              free (result);
 --- a/tests/test-striconveha.c
 +++ b/tests/test-striconveha.c
-@@ -100,7 +100,7 @@
-                                      false, handler,
-                                      offsets,
-                                      &result, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (retval == -1 && errno == EILSEQ);
-@@ -110,7 +110,7 @@
-               break;
-             case iconveh_question_mark:
-               {
--                static const char expected[] = "Rafa? Maszkowski";
-+                static const char expected[] = "Rafal Maszkowski";
-                 ASSERT (retval == 0);
-                 ASSERT (length == strlen (expected));
-                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
-@@ -230,7 +230,7 @@
-                                      false, handler,
-                                      offsets,
-                                      &result, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (retval == -1 && errno == EILSEQ);
-@@ -240,7 +240,7 @@
-               break;
-             case iconveh_question_mark:
-               {
--                static const char expected[] = "Rafa? Maszkowski";
-+                static const char expected[] = "Rafal Maszkowski";
-                 ASSERT (retval == 0);
-                 ASSERT (length == strlen (expected));
-                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
-@@ -455,14 +455,14 @@
+@@ -89,7 +89,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
        enum iconv_ilseq_handler handler = handlers[h];
-       static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
-       char *result = str_iconveha (input, "ISO-8859-2", "ISO-8859-1", false, handler);
--      switch (handler)
-+      switch (iconveh_question_mark)
+-      static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\267 Maszkowski"; /* Rafaˇ Maszkowski */
+       for (size_t o = 0; o < 2; o++)
          {
-         case iconveh_error:
-           ASSERT (result == NULL && errno == EILSEQ);
+           size_t *offsets = (o ? new_offsets (strlen (input)) : NULL);
+@@ -126,7 +126,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (retval == 0);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
+@@ -219,7 +219,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const char input[] = "Rafa\305\202 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\313\207 Maszkowski"; /* Rafaˇ Maszkowski */
+       for (size_t o = 0; o < 2; o++)
+         {
+           size_t *offsets = (o ? new_offsets (strlen (input)) : NULL);
+@@ -258,7 +258,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (retval == 0);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (result != NULL && memeq (result, expected, strlen (expected)));
+@@ -453,7 +453,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const char input[] = "Rafa\263 Maszkowski"; /* Rafał Maszkowski */
++      static const char input[] = "Rafa\267 Maszkowski"; /* Rafaˇ Maszkowski */
+       char *result = str_iconveha (input, "ISO-8859-2", "ISO-8859-1", false, handler);
+       switch (handler)
+         {
+@@ -470,7 +470,7 @@
            break;
-         case iconveh_question_mark:
+         case iconveh_escape_sequence:
            {
--            static const char expected[] = "Rafa? Maszkowski";
-+            static const char expected[] = "Rafal Maszkowski";
+-            static const char expected[] = "Rafa\\u0142 Maszkowski";
++            static const char expected[] = "Rafa\\u02C7 Maszkowski";
              ASSERT (result != NULL);
              ASSERT (streq (result, expected));
              free (result);
 --- a/tests/uniconv/test-u8-conv-to-enc.c
 +++ b/tests/uniconv/test-u8-conv-to-enc.c
-@@ -98,7 +98,7 @@
-                                               input, u8_strlen (input),
-                                               offsets,
-                                               NULL, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (result == NULL);
+@@ -89,7 +89,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const uint8_t input[] = "Rafa\305\202 Maszkowski"; /* Rafał Maszkowski */
++      static const uint8_t input[] = "Rafa\313\207 Maszkowski"; /* Rafaˇ Maszkowski */
+       for (size_t o = 0; o < 2; o++)
+         {
+           size_t *offsets = (o ? new_offsets (u8_strlen (input)) : NULL);
+@@ -129,7 +129,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (result != NULL);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (memeq (result, expected, length));
 --- a/tests/uniconv/test-u16-conv-to-enc.c
 +++ b/tests/uniconv/test-u16-conv-to-enc.c
-@@ -98,7 +98,7 @@
-                                                input, countof (input),
-                                                offsets,
-                                                NULL, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (result == NULL);
+@@ -85,9 +85,9 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const uint16_t input[] = /* Rafał Maszkowski */
++      static const uint16_t input[] = /* Rafaˇ Maszkowski */
+         {
+-          'R', 'a', 'f', 'a', 0x0142, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
++          'R', 'a', 'f', 'a', 0x02C7, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
+           's', 'k', 'i'
+         };
+       for (size_t o = 0; o < 2; o++)
+@@ -127,7 +127,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (result != NULL);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (memeq (result, expected, length));
 --- a/tests/uniconv/test-u32-conv-to-enc.c
 +++ b/tests/uniconv/test-u32-conv-to-enc.c
-@@ -98,7 +98,7 @@
-                                                input, countof (input),
-                                                offsets,
-                                                NULL, &length);
--          switch (handler)
-+          switch (iconveh_question_mark)
-             {
-             case iconveh_error:
-               ASSERT (result == NULL);
+@@ -85,9 +85,9 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const uint32_t input[] = /* Rafał Maszkowski */
++      static const uint32_t input[] = /* Rafaˇ Maszkowski */
+         {
+-          'R', 'a', 'f', 'a', 0x0142, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
++          'R', 'a', 'f', 'a', 0x02C7, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
+           's', 'k', 'i'
+         };
+       for (size_t o = 0; o < 2; o++)
+@@ -127,7 +127,7 @@
+               break;
+             case iconveh_escape_sequence:
+               {
+-                static const char expected[] = "Rafa\\u0142 Maszkowski";
++                static const char expected[] = "Rafa\\u02C7 Maszkowski";
+                 ASSERT (result != NULL);
+                 ASSERT (length == strlen (expected));
+                 ASSERT (memeq (result, expected, length));
 --- a/tests/uniconv/test-u8-strconv-to-enc.c
 +++ b/tests/uniconv/test-u8-strconv-to-enc.c
-@@ -55,7 +55,7 @@
+@@ -53,7 +53,7 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
        enum iconv_ilseq_handler handler = handlers[h];
-       static const uint8_t input[] = "Rafa\305\202 Maszkowski"; /* Rafał Maszkowski */
+-      static const uint8_t input[] = "Rafa\305\202 Maszkowski"; /* Rafał Maszkowski */
++      static const uint8_t input[] = "Rafa\313\207 Maszkowski"; /* Rafaˇ Maszkowski */
        char *result = u8_strconv_to_encoding (input, "ISO-8859-1", handler);
--      switch (handler)
-+      switch (iconveh_question_mark)
+       switch (handler)
          {
-         case iconveh_error:
-           ASSERT (result == NULL && errno == EILSEQ);
+@@ -72,7 +72,7 @@
+           break;
+         case iconveh_escape_sequence:
+           {
+-            static const char expected[] = "Rafa\\u0142 Maszkowski";
++            static const char expected[] = "Rafa\\u02C7 Maszkowski";
+             ASSERT (result != NULL);
+             ASSERT (streq (result, expected));
+             free (result);
 --- a/tests/uniconv/test-u16-strconv-to-enc.c
 +++ b/tests/uniconv/test-u16-strconv-to-enc.c
-@@ -64,7 +64,7 @@
+@@ -58,9 +58,9 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const uint16_t input[] = /* Rafał Maszkowski */
++      static const uint16_t input[] = /* Rafaˇ Maszkowski */
+         {
+-          'R', 'a', 'f', 'a', 0x0142, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
++          'R', 'a', 'f', 'a', 0x02C7, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
            's', 'k', 'i', 0
          };
        char *result = u16_strconv_to_encoding (input, "ISO-8859-1", handler);
--      switch (handler)
-+      switch (iconveh_question_mark)
-         {
-         case iconveh_error:
-           ASSERT (result == NULL && errno == EILSEQ);
+@@ -81,7 +81,7 @@
+           break;
+         case iconveh_escape_sequence:
+           {
+-            static const char expected[] = "Rafa\\u0142 Maszkowski";
++            static const char expected[] = "Rafa\\u02C7 Maszkowski";
+             ASSERT (result != NULL);
+             ASSERT (streq (result, expected));
+             free (result);
 --- a/tests/uniconv/test-u32-strconv-to-enc.c
 +++ b/tests/uniconv/test-u32-strconv-to-enc.c
-@@ -63,7 +63,7 @@
+@@ -57,9 +57,9 @@
+   for (size_t h = 0; h < countof (handlers); h++)
+     {
+       enum iconv_ilseq_handler handler = handlers[h];
+-      static const uint32_t input[] = /* Rafał Maszkowski */
++      static const uint32_t input[] = /* Rafaˇ Maszkowski */
+         {
+-          'R', 'a', 'f', 'a', 0x0142, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
++          'R', 'a', 'f', 'a', 0x02C7, ' ', 'M', 'a', 's', 'z', 'k', 'o', 'w',
            's', 'k', 'i', 0
          };
        char *result = u32_strconv_to_encoding (input, "ISO-8859-1", handler);
--      switch (handler)
-+      switch (iconveh_question_mark)
-         {
-         case iconveh_error:
-           ASSERT (result == NULL && errno == EILSEQ);
+@@ -80,7 +80,7 @@
+           break;
+         case iconveh_escape_sequence:
+           {
+-            static const char expected[] = "Rafa\\u0142 Maszkowski";
++            static const char expected[] = "Rafa\\u02C7 Maszkowski";
+             ASSERT (result != NULL);
+             ASSERT (streq (result, expected));
+             free (result);

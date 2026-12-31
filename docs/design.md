@@ -233,7 +233,7 @@ too.
 | zstd         | The tests of the library, with less time for random input, and without the program                                                 |
 | sqlite       | Runs statements with full-text search and an R-tree, and compares the result                                                       |
 | tree-sitter  | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library                                               |
-| libunistring | All tests. A patch changes what eight of them expect of [the iconv of macOS](#iconv)                                               |
+| libunistring | All tests. A patch changes a letter in the input of eight, because of [the iconv of macOS](#iconv)                                 |
 | p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these |
 | gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                |
 | dbus         | The tests that need no GLib. Most need a library that is not safe to ship, so they have their own build                            |
@@ -510,8 +510,9 @@ other encoding does not have with a similar one, and reports no error. For examp
 configure scripts call that broken, and would then build libraries that convert nothing. So the recipes
 set the result of this check, which also makes it independent of the build machine.
 
-Eight tests of libunistring convert `ł` and expect an error. A patch changes only that expectation, so
-everything else in these tests still counts. GnuTLS and Emacs do not use these functions.
+Eight tests of libunistring convert `ł` and expect an error. A patch replaces it with `ˇ`, which has no
+similar character, so the tests still check how the library handles such an error. GnuTLS and Emacs do
+not use these functions.
 
 ### What is left out
 
