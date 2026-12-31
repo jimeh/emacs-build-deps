@@ -47,8 +47,10 @@ libstdc++. This can go away when GCC supports it.
 --- a/gcc/config/i386/darwin.h
 +++ b/gcc/config/i386/darwin.h
 @@ -315,5 +315,4 @@
- /* Disable custom function descriptors for Darwin when we have off-stack
-    trampolines.  */
+-/* Disable custom function descriptors for Darwin when we have off-stack
+-   trampolines.  */
++/* This tested options, which are all still 0 when targetm gets its value.
++   So the result was always 1.  */
  #undef X86_CUSTOM_FUNCTION_TEST
 -#define X86_CUSTOM_FUNCTION_TEST \
 -  (flag_trampolines && flag_trampoline_impl == TRAMPOLINE_IMPL_HEAP) ? 0 : 1
