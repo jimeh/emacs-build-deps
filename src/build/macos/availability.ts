@@ -1,7 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { attempt } from "../run.ts";
+import { cxxLibrary, cxxSymbols } from "./cxx.ts";
 import { targetFlags, type Toolchain } from "./toolchain.ts";
+
+export const systemLibrary = "/usr/lib/libSystem.B.dylib";
 
 export interface SystemImport {
   /** The name in the symbol table, such as _opendir$INODE64. */
@@ -86,6 +89,7 @@ const commonHeaders = [
   "termios.h",
   "time.h",
   "unistd.h",
+  "unwind.h",
   "utime.h",
   "uuid/uuid.h",
   "wchar.h",
@@ -93,13 +97,27 @@ const commonHeaders = [
   "xlocale.h",
 ];
 
-// The compiler and the linker add these by themselves, so no header declares
-// them. macOS has had all of them since long before 12.0.
+// The compiler and the linker add these functions of libSystem by themselves, so
+// no header declares them. The SDK of macOS 11.3 lists all of them, for arm64 and
+// x86_64.
 const toolchainSymbols = new Set([
+  "____chkstk_darwin",
   "___bzero",
+  "___chkstk_darwin",
+  "___cxa_atexit",
   "___memcpy_chk",
+  "___memmove_chk",
+  "___memset_chk",
+  "___snprintf_chk",
+  "___sprintf_chk",
   "___stack_chk_fail",
   "___stack_chk_guard",
+  "___strcat_chk",
+  "___strcpy_chk",
+  "___strncat_chk",
+  "___strncpy_chk",
+  "___vsnprintf_chk",
+  "__tlv_bootstrap",
   "dyld_stub_binder",
 ]);
 
@@ -120,7 +138,14 @@ export async function checkAvailability(
   temporaryDirectory: string,
 ): Promise<string[]> {
   const headers = [...commonHeaders, ...libraryHeaders];
-  const checked = imports.filter(({ symbol }) => !toolchainSymbols.has(symbol));
+  // C cannot name the symbols of C++, so those are in a list.
+  const problems = imports
+    .filter(({ symbol, library }) => library === cxxLibrary && !cxxSymbols.has(symbol))
+    .map(({ symbol, library }) => `the list in cxx.ts does not have ${symbol} from ${library}`);
+  const checked = imports.filter(
+    ({ symbol, library }) =>
+      library !== cxxLibrary && !(library === systemLibrary && toolchainSymbols.has(symbol)),
+  );
   const lines = [
     ...headers.map((header) => `#include <${header}>`),
     ...checked.map(({ symbol }, i) => {
@@ -145,14 +170,15 @@ export async function checkAvailability(
     { env: toolchain.env },
   );
   await rm(directory, { recursive: true });
-  if (code === 0) return [];
+  if (code === 0) return problems;
 
-  const problems: string[] = [];
+  let understood = false;
   for (const line of stderr.split("\n")) {
     const [, number, message] = /imports\.c:(\d+):\d+: (?:fatal )?error: (.*)$/.exec(line) ?? [];
     if (!number || !message) continue;
     const found = checked[Number(number) - 1 - headers.length];
     if (!found) throw new Error(`the check of system symbols failed: ${line}`);
+    understood = true;
     const { symbol, library } = found;
     problems.push(
       /undeclared/.test(message)
@@ -160,7 +186,7 @@ export async function checkAvailability(
         : `${symbol} from ${library}: ${message}`,
     );
   }
-  if (problems.length === 0) {
+  if (!understood) {
     throw new Error(`the check of system symbols failed:\n${stderr}`);
   }
   return problems;

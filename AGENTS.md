@@ -38,8 +38,8 @@ explains why it works the way it does.
   runs. Code that can change the result of a build must be one of these files. Do not import
   other code there, because every change builds all unpublished packages again.
 - Do not edit a manifest or an archive after the build. Dependents record their digests.
-- Never let a check pass by adding a symbol to the list in `availability.ts` without
-  looking up since when macOS has it.
+- Never let a check pass by adding a symbol to the list in `availability.ts` or `cxx.ts`
+  without looking up since when macOS has it.
 - `test/consumer/test.sh` must not need Bun, or anything else that a user of the archives
   does not have.
 - Merging publishes nothing. Only a person starts a release. `mise run publish` is a dry

@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { checkFiles, collectFiles } from "../src/build/files.ts";
 import { hostPlatform } from "../src/build/build.ts";
+import { inspectArchive } from "../src/build/macos/archives.ts";
 import { checkAvailability } from "../src/build/macos/availability.ts";
 import { inspectLibraries, type LibraryReport, relocate } from "../src/build/macos/libraries.ts";
 import { sandbox } from "../src/build/macos/sandbox.ts";
@@ -142,6 +143,42 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
       expect(await check("_strchrnul$INODE64")).toHaveLength(1);
     });
 
+    test("accepts names that the compiler adds only from libSystem", async () => {
+      const check = (library: string) =>
+        checkAvailability(toolchain, arch, target, [{ symbol: "___bzero", library }], [], work);
+      expect(await check("/usr/lib/libSystem.B.dylib")).toEqual([]);
+      expect(await check("/usr/lib/libiconv.2.dylib")).toEqual([
+        "no header of the check declares ___bzero from /usr/lib/libiconv.2.dylib",
+      ]);
+    });
+
+    test("compares C++ functions with a list, and reports all that are missing", async () => {
+      const cxx = "/usr/lib/libc++.1.dylib";
+      const known = "__Znwm";
+      const check = (...imports: [symbol: string, library: string][]) =>
+        checkAvailability(
+          toolchain,
+          arch,
+          target,
+          imports.map(([symbol, library]) => ({ symbol, library })),
+          [],
+          work,
+        );
+      expect(await check([known, cxx])).toEqual([]);
+      expect(
+        await check(
+          [known, "/usr/lib/libSystem.B.dylib"],
+          // libSystem has this one, but the list must not accept it from libc++.
+          ["___bzero", cxx],
+          [`${known}St11align_val_t`, cxx],
+        ),
+      ).toEqual([
+        `the list in cxx.ts does not have ___bzero from ${cxx}`,
+        `the list in cxx.ts does not have ${known}St11align_val_t from ${cxx}`,
+        `no header of the check declares ${known} from /usr/lib/libSystem.B.dylib`,
+      ]);
+    });
+
     test("knows the headers of the system libraries that the recipe declares", async () => {
       const inspectIconv = (headers: string[]) =>
         inspect("#include <iconv.h>\nint a(iconv_t i) { return iconv_close(i); }\n", {
@@ -268,6 +305,88 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
     });
   });
 
+  describe("support archives", () => {
+    const file = "lib/a/liba.a";
+
+    /** Makes an archive of objects, or of text for a member without options. */
+    async function pack(
+      members: Readonly<Record<string, { arch?: string; target?: string } | undefined>>,
+    ): Promise<void> {
+      await writeFiles(work, { "a.c": "int a(void) { return 1; }\n" });
+      for (const [member, options] of Object.entries(members)) {
+        const flags = targetFlags(toolchain, options?.arch ?? arch, options?.target ?? target);
+        await (options
+          ? capture([toolchain.cc, ...flags, "-c", "-o", member, "a.c"], {
+              cwd: work,
+              env: toolchain.env,
+            })
+          : Bun.write(join(work, member), "not an object\n"));
+      }
+      await mkdir(join(root, "lib/a"));
+      // Without a table of symbols, because ranlib removes members that are no objects.
+      await capture(["ar", "-rcS", join(root, file), ...Object.keys(members)], {
+        cwd: work,
+        env: toolchain.env,
+      });
+    }
+
+    const check = () => inspectArchive(root, file, arch, target, toolchain);
+
+    test("accepts objects for the deployment target, and for an older system", async () => {
+      await pack({ "same.o": {}, "older.o": { target: "11.0" } });
+      await capture(["ranlib", join(root, file)], { env: toolchain.env });
+      expect(await check()).toEqual([]);
+    });
+
+    test("reports each member that the linker could not use", async () => {
+      const other = arch === "arm64" ? "x86_64" : "arm64";
+      await pack({
+        "newer.o": { target: "12.0.1" },
+        "note.txt": undefined,
+        "other.o": { arch: other },
+        "right.o": {},
+      });
+      expect(await check()).toEqual([
+        `${file}(newer.o) needs macOS 12.0.1, not 12.0`,
+        `${file}(note.txt) is not an object`,
+        `${file}(other.o) is for ${other}, not ${arch}`,
+      ]);
+    });
+
+    test("reports an object with a name like the table of symbols", async () => {
+      // otool prints nothing about such a member.
+      await pack({ "a.o": {}, "__.SYMDEF_extra.o": {} });
+      expect(await check()).toEqual([`${file}(__.SYMDEF_extra.o) is not an object`]);
+    });
+
+    test("rejects an archive without objects", async () => {
+      await writeFiles(root, { [file]: "!<arch>\n" });
+      expect(await check()).toEqual([`${file} has no objects`]);
+    });
+
+    test("does not accept output of otool that it does not understand", async () => {
+      await pack({ "a.o": {} });
+      const inspectWith = async (output: string) => {
+        await writeFiles(work, { "bin/otool": `#!/bin/sh\ncat <<'E'\n${output}\nE\n` });
+        await capture(["/bin/chmod", "+x", join(work, "bin/otool")]);
+        const env = { ...toolchain.env, PATH: `${work}/bin:${toolchain.env.PATH}` };
+        return inspectArchive(root, file, arch, target, { env });
+      };
+      expect(await inspectWith("another format")).toEqual([`${file}(a.o) is not an object`]);
+      expect(await inspectWith(`${file}(a.o):\nMach header`)).toEqual([
+        `${file}(a.o) is not a 64-bit object`,
+      ]);
+      const cpu = arch === "arm64" ? 16777228 : 16777223;
+      const header = `Mach header
+      magic  cputype cpusubtype  caps    filetype ncmds sizeofcmds      flags
+ 0xfeedfacf ${cpu}          0  0x00           1     4        360 0x00002000`;
+      expect(await inspectWith(`${file}(a.o):\n${header}`)).toEqual([
+        `${file}(a.o) does not say which macOS it is for`,
+      ]);
+      await expect(inspectWith(`${file}(b.o):\n${header}`)).rejects.toThrow("cannot understand");
+    });
+  });
+
   describe("files", () => {
     let prefix: string;
     let source: string;
@@ -342,6 +461,8 @@ Cflags: -I\${includedir} -isystem /usr/include
       "include/a.h": "// /opt/homebrew/include\n",
       "include/a/sdk.h": "// /Xcode/SDK/usr/include\n",
       "include/extra.h": "",
+      "lib/a/libextra.a": "",
+      "lib/a/libleak.a": `${work}/source`,
       "share/licenses/a/LICENSE": "",
     });
     await symlink("/usr/lib/libz.dylib", join(root, "lib/liba.dylib"));
@@ -349,11 +470,15 @@ Cflags: -I\${includedir} -isystem /usr/include
       libraries: [{ file: "liba.1.dylib", links: ["liba.dylib"] }],
       headers: ["a", "a.h"],
       pkgConfig: ["a.pc"],
+      supportArchives: ["a/libleak.a", "a/libmissing.a"],
     });
     expect(await checkFiles(recipe, root, [work, "/Xcode/SDK"])).toEqual([
       "include/a.h contains /opt/homebrew",
       "include/a/sdk.h contains /Xcode/SDK",
       "include/extra.h is not declared",
+      "lib/a/libextra.a is not declared",
+      `lib/a/libleak.a contains ${work}`,
+      "lib/a/libmissing.a is missing",
       `lib/liba.1.dylib contains ${work}`,
       "lib/liba.dylib links to /usr/lib/libz.dylib, outside of the package",
       "lib/pkgconfig/a.pc is missing",

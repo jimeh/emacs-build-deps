@@ -16,10 +16,17 @@ import type { Recipe } from "../recipe.ts";
 
 const pkgConfigDirectory = "lib/pkgconfig";
 
-type Shipped = Pick<Recipe, "name" | "licenses" | "libraries" | "headers" | "pkgConfig">;
+type Shipped = Pick<
+  Recipe,
+  "name" | "licenses" | "libraries" | "headers" | "pkgConfig" | "supportArchives"
+>;
 
 export function licenseFiles(recipe: Shipped): string[] {
   return recipe.licenses.map((file) => `share/licenses/${recipe.name}/${file}`);
+}
+
+export function supportArchiveFiles({ supportArchives = [] }: Shipped): string[] {
+  return supportArchives.map((file) => `lib/${file}`);
 }
 
 /** Copies what the recipe declares, and nothing else, into an empty root. */
@@ -50,6 +57,9 @@ export async function collectFiles(
     // Upstream may use this name for a link to a file with the full version.
     await copy(join(prefix, "lib", file), prefix, join(root, "lib", file), 0o755);
     for (const link of links) await symlink(file, join(root, "lib", link));
+  }
+  for (const file of supportArchiveFiles(recipe)) {
+    await copy(join(prefix, file), prefix, join(root, file));
   }
   for (const [i, target] of licenseFiles(recipe).entries()) {
     await copy(join(source, recipe.licenses[i]!), source, join(root, target));
@@ -120,6 +130,7 @@ export async function checkFiles(
   const expected = [
     ...recipe.libraries.flatMap(({ file, links }) => [file, ...links].map((name) => `lib/${name}`)),
     ...recipe.pkgConfig.map((name) => `${pkgConfigDirectory}/${name}`),
+    ...supportArchiveFiles(recipe),
     ...licenseFiles(recipe),
   ];
   const headers = recipe.headers.map((entry) => `include/${entry}`);

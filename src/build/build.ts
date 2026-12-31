@@ -10,7 +10,15 @@ import {
 import { dependenciesOf, type Platform, platforms, releaseTag } from "../recipe.ts";
 import type { Builder, BuildRequest } from "../resolve.ts";
 import { fetchSource } from "../source.ts";
-import { checkFiles, collectFiles, licenseFiles, relocatePkgConfig, setTimes } from "./files.ts";
+import {
+  checkFiles,
+  collectFiles,
+  licenseFiles,
+  relocatePkgConfig,
+  setTimes,
+  supportArchiveFiles,
+} from "./files.ts";
+import { inspectArchive } from "./macos/archives.ts";
 import { inspectLibraries, relocate } from "./macos/libraries.ts";
 import { sandbox } from "./macos/sandbox.ts";
 import {
@@ -98,8 +106,9 @@ async function build(options: Build): Promise<string> {
       prefix,
       dependencies: Object.fromEntries(dependenciesOf(recipe).map((name) => [name, inputs[name]!])),
       jobs: options.jobs,
-      run: (argv) =>
-        runIsolated(argv, source, {
+      platform,
+      run: (argv, cwd = source) =>
+        runIsolated(argv, cwd, {
           CC: toolchain.cc,
           CXX: toolchain.cxx,
           MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
@@ -134,6 +143,10 @@ async function build(options: Build): Promise<string> {
     temporaryDirectory,
   });
   problems.push(...report.problems);
+  const supportArchives = supportArchiveFiles(recipe);
+  for (const file of supportArchives) {
+    problems.push(...(await inspectArchive(root, file, arch, deploymentTarget, toolchain)));
+  }
   if (problems.length > 0) {
     throw new Error(`${tag} is not fit for release:\n  ${problems.join("\n  ")}`);
   }
@@ -182,6 +195,7 @@ async function build(options: Build): Promise<string> {
           ),
         },
         libraries: report.libraries,
+        ...(supportArchives.length > 0 ? { supportArchives } : {}),
         dependencies: describeDependencies(options, report.runtime),
       },
     },

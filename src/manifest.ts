@@ -68,6 +68,8 @@ const platformBuild = z.strictObject({
     flags: z.record(z.string(), z.string()),
   }),
   libraries: z.array(library),
+  /** Paths in the archive of static libraries that the package reads at run time. */
+  supportArchives: z.array(z.string()).optional(),
   dependencies: z.array(dependency),
 });
 

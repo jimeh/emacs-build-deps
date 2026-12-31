@@ -1,0 +1,100 @@
+Lets libgccjit work in any directory, without LIBRARY_PATH. It finds libgcc.a and the
+like in the directory gccjit beside itself, and the SDK through xcrun, as clang does.
+It also builds libgcc without debug information, which has paths of the build machine.
+And it leaves out an old form of the shared libgcc for Intel. Nothing here uses it, and
+it does not link with the SDK of macOS 27, which lacks functions that it exports again.
+This belongs to this package, so it stays.
+
+--- a/gcc/jit/jit-playback.cc
++++ b/gcc/jit/jit-playback.cc
+@@ -3475,6 +3475,22 @@
+      Ensure that the driver passes in "-undefined dynamic_lookup" to the
+      linker.  */
+   ADD_ARG ("-Wl,-undefined,dynamic_lookup");
++#endif
++
++#ifdef __APPLE__
++  /* The driver only knows the prefix that it was configured for.  Let it find
++     libgcc.a and the like in the directory "gccjit" beside this library, so that
++     the library works wherever it is.  */
++  Dl_info info;
++  if (dladdr ((void *) &gcc_jit_context_acquire, &info))
++    {
++      char *library = lrealpath (info.dli_fname);
++      library[lbasename (library) - library] = '\0';
++      char *option = concat ("-B", library, "gccjit/", NULL);
++      ADD_ARG (option);
++      free (option);
++      free (library);
++    }
+ #endif
+ 
+   if (0)
+--- a/gcc/config/darwin-driver.cc
++++ b/gcc/config/darwin-driver.cc
+@@ -256,6 +256,38 @@
+     return NULL;
+ 
+   return xstrndup (maybe_sysroot, strlen (maybe_sysroot));
++}
++
++/* Ask xcrun for the SDK of the developer tools that the user chose, as the
++   compilers in /usr/bin do.  The assembler and the linker in /usr/bin come from
++   the same tools.  */
++
++static const char *
++maybe_get_sysroot_from_xcrun ()
++{
++  FILE *xcrun = popen ("/usr/bin/xcrun --sdk macosx --show-sdk-path 2>/dev/null",
++		       "r");
++  if (xcrun == NULL)
++    return NULL;
++
++  /* A signal of the host process can interrupt the read.  */
++  char path[PATH_MAX];
++  size_t length = 0;
++  ssize_t count;
++  while ((count = read (fileno (xcrun), path + length,
++			sizeof (path) - 1 - length)) > 0
++	 || (count == -1 && errno == EINTR))
++    if (count > 0)
++      length += count;
++  /* This fails if the host process ignores SIGCHLD, so only the path counts.  */
++  pclose (xcrun);
++  while (length > 0 && path[length - 1] == '\n')
++    length--;
++  path[length] = '\0';
++  if (path[0] != '/' || access (path, R_OK) == -1)
++    return NULL;
++
++  return xstrdup (path);
+ }
+ 
+ /* Handle the deduction of m32/m64 from -arch flags and the interactions
+@@ -469,6 +501,8 @@
+       /* We will pick up an SDKROOT if we didn't specify a sysroot and treat
+ 	 it as overriding any configure-time --with-sysroot.  */
+        const char *sdkroot = maybe_get_sysroot_from_sdkroot ();
++       if (!sdkroot)
++	 sdkroot = maybe_get_sysroot_from_xcrun ();
+        if (sdkroot)
+ 	{
+ 	  ++*decoded_options_count;
+--- a/libgcc/Makefile.in
++++ b/libgcc/Makefile.in
+@@ -244,7 +244,7 @@
+ 
+ # Options to use when compiling libgcc2.a.
+ #
+-LIBGCC2_DEBUG_CFLAGS = -g
++LIBGCC2_DEBUG_CFLAGS =
+ LIBGCC2_CFLAGS = -O2 $(LIBGCC2_INCLUDES) $(GCC_CFLAGS) $(HOST_LIBGCC2_CFLAGS) \
+ 		 $(LIBGCC2_DEBUG_CFLAGS) -DIN_LIBGCC2 \
+ 		 -fbuilding-libgcc -fno-stack-protector \
+--- a/libgcc/config/t-darwin-libgccs1
++++ b/libgcc/config/t-darwin-libgccs1
+@@ -1,3 +1,3 @@
+ 
+ # Build a legacy libgcc_s.1
+-BUILD_LIBGCCS1 = YES
++BUILD_LIBGCCS1 = NO

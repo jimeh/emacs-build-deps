@@ -13,18 +13,24 @@ echo "PREFIX = \${1#--prefix=}" >config.mk
 `;
 
 const makefile = `include config.mk
+all: libtiny.1.dylib libhelp.a
+libhelp.a: tiny.c
+\t$(CC) $(CFLAGS) -c -o help.o tiny.c
+\tar -rc $@ help.o
 libtiny.1.dylib: tiny.c
 \t$(CC) $(CFLAGS) $(LDFLAGS) -dynamiclib -install_name $(PREFIX)/lib/$@ -o $@ tiny.c
 check: libtiny.1.dylib
 \ttest -f libtiny.1.dylib
-install: libtiny.1.dylib
+install: libtiny.1.dylib libhelp.a
 \tmkdir -p $(PREFIX)/lib $(PREFIX)/include
 \tcp libtiny.1.dylib $(PREFIX)/lib
+\tmkdir $(PREFIX)/lib/tiny
+\tcp libhelp.a $(PREFIX)/lib/tiny
 \tcp tiny.h $(PREFIX)/include
 \tmkdir $(PREFIX)/include/tiny-1
 \tcp tiny.h $(PREFIX)/include/tiny-1
 \tln -s tiny-1 $(PREFIX)/include/tiny
-.PHONY: check install
+.PHONY: all check install
 `;
 
 const patch = `Gives the function another name.
@@ -67,6 +73,7 @@ test.skipIf(process.platform !== "darwin")(
       patches: ["rename.patch"],
       licenses: ["LICENSE", "third_party/LICENSE"],
       headers: ["tiny.h", "tiny-1", "tiny"],
+      supportArchives: ["tiny/libhelp.a"],
       hostTools: ["make"],
       build: ({ configureMake }) => configureMake({ configure: [], check: "check" }),
     });
@@ -99,7 +106,12 @@ test.skipIf(process.platform !== "darwin")(
             },
           ],
           licenses: ["share/licenses/tiny/LICENSE", "share/licenses/tiny/third_party/LICENSE"],
-          platforms: { [platform]: { libraries: [{ symbols: ["_tiny_patched"] }] } },
+          platforms: {
+            [platform]: {
+              libraries: [{ symbols: ["_tiny_patched"] }],
+              supportArchives: ["lib/tiny/libhelp.a"],
+            },
+          },
         },
       },
     ]);
@@ -124,6 +136,7 @@ test.skipIf(process.platform !== "darwin")(
       "include/tiny-1/tiny.h",
       "include/tiny.h",
       "lib/libtiny.1.dylib",
+      "lib/tiny/libhelp.a",
       "share/licenses/tiny/LICENSE",
       "share/licenses/tiny/third_party/LICENSE",
     ]);

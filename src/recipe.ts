@@ -44,6 +44,12 @@ export interface Recipe<Id extends string = string> {
   headers: readonly string[];
   /** What to ship from lib/pkgconfig/. */
   pkgConfig: readonly string[];
+  /**
+   * Static libraries that the package itself reads at run time, relative to lib/.
+   * They must come from its own source. One of another package would make that a
+   * build dependency.
+   */
+  supportArchives?: readonly string[];
   build: (context: BuildContext) => Promise<void>;
 }
 
@@ -55,8 +61,12 @@ export interface BuildContext {
   /** The prefix of each declared dependency. */
   dependencies: Readonly<Record<string, string>>;
   jobs: number;
-  /** Runs a command in the sandbox, and throws if it fails. */
-  run: (argv: readonly string[]) => Promise<void>;
+  platform: Platform;
+  /**
+   * Runs a command in the sandbox, and throws if it fails. It runs in the source
+   * without another directory.
+   */
+  run: (argv: readonly string[], cwd?: string) => Promise<void>;
   /** Runs `configure`, `make`, the tests of the package, and `make install`. */
   configureMake: (options: {
     /** Arguments of `configure` besides the prefix. */

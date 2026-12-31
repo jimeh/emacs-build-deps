@@ -1,0 +1,77 @@
+Builds libgccjit with clang and libc++. GCC is usually built by itself, with its own
+libstdc++. This can go away when GCC supports it.
+
+- The jit sources include C++ headers after safe-ctype.h, which breaks <locale>.
+- std::_Hash_bytes only exists in libstdc++.
+- Clang only fills a variable at compile time if its whole value is constant. GCC also
+  accepts single parts that are not. So clang filled targetm when the library is loaded,
+  but the table of builtins calls it at the same time, which crashes. Two parts were not
+  constant: a constructor in vec.h, and on Intel a test of global options, which was
+  always 1 at that time. The attribute lets clang reject any other such part.
+
+--- a/gcc/jit/Make-lang.in
++++ b/gcc/jit/Make-lang.in
+@@ -149,6 +149,10 @@
+ 
+ # All language-specific object files for jit.
+ jit_OBJS = $(JIT_OBJS) $(JIT_TARGET_OBJS)
++
++# The headers of this directory include C++ headers after safe-ctype.h, which
++# replaces isalpha and others with macros that break <locale> of libc++.
++$(foreach obj,$(filter jit/%,$(JIT_OBJS)) $(JIT_TARGET_OBJS),$(eval CFLAGS-$(obj) += -include locale))
+ 
+ # Use strict warnings for this front end.
+ jit-warn = $(STRICT_WARN)
+--- a/gcc/jit/jit-target.h
++++ b/gcc/jit/jit-target.h
+@@ -32,7 +32,7 @@
+ static size_t hash_cstr (const char *s)
+ {
+   const size_t seed = 0;
+-  return std::_Hash_bytes (s, std::strlen (s), seed);
++  return iterative_hash (s, std::strlen (s), seed);
+ }
+ 
+ struct CStringHash {
+--- a/gcc/vec.h
++++ b/gcc/vec.h
+@@ -2388,7 +2388,7 @@
+     : m_base (base), m_size (size) {}
+ 
+   template<size_t N>
+-  array_slice (T (&array)[N]) : m_base (array), m_size (N) {}
++  constexpr array_slice (T (&array)[N]) : m_base (array), m_size (N) {}
+ 
+   template<typename OtherT>
+   array_slice (const vec<OtherT> &v)
+--- a/gcc/config/i386/darwin.h
++++ b/gcc/config/i386/darwin.h
+@@ -315,5 +315,4 @@
+-/* Disable custom function descriptors for Darwin when we have off-stack
+-   trampolines.  */
++/* This tested options, which are all still 0 when targetm gets its value.
++   So the result was always 1.  */
+ #undef X86_CUSTOM_FUNCTION_TEST
+-#define X86_CUSTOM_FUNCTION_TEST \
+-  (flag_trampolines && flag_trampoline_impl == TRAMPOLINE_IMPL_HEAP) ? 0 : 1
++#define X86_CUSTOM_FUNCTION_TEST 1
+--- a/gcc/config/i386/i386.cc
++++ b/gcc/config/i386/i386.cc
+@@ -29112,6 +29112,7 @@
+ #undef TARGET_SHRINK_WRAP_SET_HANDLED_COMPONENTS
+ #define TARGET_SHRINK_WRAP_SET_HANDLED_COMPONENTS ix86_set_handled_components
+ 
++__attribute__ ((require_constant_initialization))
+ struct gcc_target targetm = TARGET_INITIALIZER;
+ 
+ #include "gt-i386.h"
+--- a/gcc/config/aarch64/aarch64.cc
++++ b/gcc/config/aarch64/aarch64.cc
+@@ -34901,6 +34901,7 @@
+ #undef TARGET_DOCUMENTATION_NAME
+ #define TARGET_DOCUMENTATION_NAME "AArch64"
+ 
++__attribute__ ((require_constant_initialization))
+ struct gcc_target targetm = TARGET_INITIALIZER;
+ 
+ #include "gt-aarch64.h"

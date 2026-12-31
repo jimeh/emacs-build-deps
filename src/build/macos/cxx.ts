@@ -1,0 +1,86 @@
+export const cxxLibrary = "/usr/lib/libc++.1.dylib";
+
+/**
+ * What the packages import from the C++ library of the system. The name of a C++
+ * function depends on its types, so the check for C functions cannot ask the
+ * compiler about it.
+ *
+ * Add a name only if the first supported version for both architectures, macOS 11,
+ * already has it: `MacOSX11.3.sdk/usr/lib/libc++.1.tbd` must have exactly this name
+ * under `exports` or `reexports`, for the targets x86_64-macos and arm64-macos.
+ * Xcode 12.5 has this SDK. `c++filt` prints the declaration that a name stands for.
+ *
+ * Another Xcode can need other names, because its headers decide which functions
+ * the compiler copies into the package.
+ */
+export const cxxSymbols: ReadonlySet<string> = new Set([
+  "___cxa_guard_acquire",
+  "___cxa_guard_release",
+  "___cxa_pure_virtual",
+  "__ZdaPv",
+  "__ZdlPv",
+  "__Znam",
+  "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE4findEcm",
+  "__ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7compareEmmPKcm",
+  "__ZNKSt3__16locale9use_facetERNS0_2idE",
+  "__ZNKSt3__18ios_base6getlocEv",
+  "__ZNSt3__112__next_primeEm",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6__initEmc",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6__initEPKcm",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKc",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKcm",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6assignEPKc",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6insertEmPKc",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6insertEmPKcm",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6resizeEmc",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7reserveEm",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE9push_backEc",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEaSERKS5_",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC1ERKS5_",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEC1ERKS5_mmRKS4_",
+  "__ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEED1Ev",
+  "__ZNSt3__113basic_istreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZNSt3__113basic_istreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE6sentryC1ERS3_",
+  "__ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEE6sentryD1Ev",
+  "__ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZNSt3__113basic_ostreamIcNS_11char_traitsIcEEElsEi",
+  "__ZNSt3__114basic_iostreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZNSt3__114basic_iostreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZNSt3__114basic_iostreamIcNS_11char_traitsIcEEED2Ev",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE4syncEv",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE5imbueERKNS_6localeE",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE5uflowEv",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE6setbufEPcl",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE6xsgetnEPcl",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE6xsputnEPKcl",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEE9showmanycEv",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEEC2Ev",
+  "__ZNSt3__115basic_streambufIcNS_11char_traitsIcEEED2Ev",
+  "__ZNSt3__15ctypeIcE2idE",
+  "__ZNSt3__15mutex4lockEv",
+  "__ZNSt3__15mutex6unlockEv",
+  "__ZNSt3__15mutexD1Ev",
+  "__ZNSt3__16localeC1Ev",
+  "__ZNSt3__16localeD1Ev",
+  "__ZNSt3__18ios_base4initEPv",
+  "__ZNSt3__18ios_base5clearEj",
+  "__ZNSt3__19basic_iosIcNS_11char_traitsIcEEED2Ev",
+  "__ZNSt3__19to_stringEi",
+  "__ZNSt3__19to_stringEj",
+  "__ZNSt3__19to_stringEm",
+  "__ZNSt3__1plIcNS_11char_traitsIcEENS_9allocatorIcEEEENS_12basic_stringIT_T0_T1_EEPKS6_RKS9_",
+  "__Znwm",
+  "__ZThn16_NSt3__114basic_iostreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZThn16_NSt3__114basic_iostreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZTv0_n24_NSt3__113basic_istreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZTv0_n24_NSt3__113basic_istreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZTv0_n24_NSt3__113basic_ostreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZTv0_n24_NSt3__113basic_ostreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZTv0_n24_NSt3__114basic_iostreamIcNS_11char_traitsIcEEED0Ev",
+  "__ZTv0_n24_NSt3__114basic_iostreamIcNS_11char_traitsIcEEED1Ev",
+  "__ZTVNSt3__115basic_streambufIcNS_11char_traitsIcEEEE",
+  "__ZTVNSt3__18ios_baseE",
+  "__ZTVNSt3__19basic_iosIcNS_11char_traitsIcEEEE",
+]);
