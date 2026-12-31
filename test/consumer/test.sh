@@ -18,6 +18,7 @@ trap 'rm -rf "$work"' EXIT
 # The dynamic linker prints real paths, and /var is a link.
 work="$(cd "$work" && pwd -P)"
 prefix="$work/prefix"
+moved="$work/moved prefix"
 mkdir "$prefix" "$work/home" "$work/tmp"
 
 unset "${!DYLD_@}" PKG_CONFIG_PATH CPATH LIBRARY_PATH CFLAGS LDFLAGS
@@ -26,12 +27,19 @@ export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 for release in "$releases"/*/; do
   (
     cd "$release"
-    echo "== $(basename "$release")"
+    name="$(basename "$release")"
+    echo "== $name"
+    # The releases of Tree-sitter have files with the same names.
+    target="$prefix"
+    if [[ "$name" == tree-sitter-* ]]; then
+      target="$work/$name"
+      mkdir "$target"
+    fi
     archive="$(awk -v end="-$platform.tar.xz" \
       'substr($2, length($2) - length(end) + 1) == end { print $2 }' SHA256SUMS)"
     # The source of a release that is already published is not here.
     shasum -a 256 --check --strict --ignore-missing SHA256SUMS
-    tar -xf "$archive" -C "$prefix"
+    tar -xf "$archive" -C "$target"
   )
 done
 
@@ -55,14 +63,14 @@ run() {
   fi
 }
 
-# Compiles and runs NAME.c with the package PACKAGE and more arguments.
-check() {
+# Compiles NAME.c with the package PACKAGE and more arguments. The program finds the
+# libraries also after the move.
+link() {
   local name="$1" package="$2" flags
   shift 2
   flags="$(pkg-config --cflags --libs "$package")"
   # shellcheck disable=SC2086 # pkg-config prints several arguments.
-  compile "$name" $flags "-Wl,-rpath,$prefix/lib"
-  run "$name" "$@"
+  compile "$name" "$@" $flags "-Wl,-rpath,$prefix/lib" "-Wl,-rpath,$moved/lib"
 }
 
 # Checks that the last run of NAME loaded LIBRARY from the prefix. macOS can load
@@ -79,15 +87,48 @@ loaded() {
   echo "$1 loaded $library from the new prefix"
 }
 
-check zlib zlib
+link zlib zlib
+run zlib
 loaded zlib libz.1.dylib
-check png libpng "$here/fixture.png"
+link png libpng
+run png "$here/fixture.png"
 loaded png libpng16.16.dylib
 loaded png libz.1.dylib
 
+link jpeg libjpeg
+link tiff libtiff-4
+# Emacs 29 and 30 ask only for this package, and use functions of libwebp too.
+link webp libwebpdemux
+link lcms lcms2
+link sqlite sqlite3
+link xml libxml-2.0
+
 # From here on, the first place of the libraries is gone.
-mv "$prefix" "$work/moved prefix"
-prefix="$work/moved prefix"
+mv "$prefix" "$moved"
+prefix="$moved"
+
+run jpeg "$here/fixture.jpg"
+loaded jpeg libjpeg.62.dylib
+run tiff "$here/fixture.tiff"
+for library in libtiff.6 libjpeg.62 libz.1; do
+  loaded tiff "$library.dylib"
+done
+run webp "$here/fixture.webp"
+for library in libwebpdemux.2 libwebp.7 libsharpyuv.0; do
+  loaded webp "$library.dylib"
+done
+run lcms
+loaded lcms liblcms2.2.dylib
+compile extension -dynamiclib "-I$prefix/include"
+run sqlite "$work/extension"
+loaded sqlite libsqlite3.0.dylib
+run xml
+loaded xml libxml2.16.dylib
+
+# giflib has no .pc file.
+compile gif "-I$prefix/include" "-L$prefix/lib" -lgif "-Wl,-rpath,$prefix/lib"
+run gif "$here/fixture.gif"
+loaded gif libgif.7.dylib
 
 compile gccjit "-I$prefix/include" "-L$prefix/lib" -lgccjit "-Wl,-rpath,$prefix/lib"
 compiled="$work/compiled.dylib"
@@ -120,3 +161,20 @@ if [[ "$minimum" != "$expected" ]]; then
   exit 1
 fi
 echo "libgccjit compiled a library for macOS $minimum"
+
+# Checks the release of Tree-sitter with this ABI. OLD is 1 if Emacs 29 and 30 use it.
+tree_sitter() {
+  local abi="$1" old="$2" releases
+  releases=("$work/tree-sitter-$abi."*)
+  prefix="${releases[0]}"
+  if [[ ! -d "$prefix" ]]; then
+    echo "there is no release of Tree-sitter $abi" >&2
+    exit 1
+  fi
+  PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" \
+    link treesitter tree-sitter "$here/sums/parser.c" "-DOLD_FUNCTIONS=$old"
+  run treesitter
+  loaded treesitter "libtree-sitter.$abi.dylib"
+}
+tree_sitter 0.25 1
+tree_sitter 0.27 0

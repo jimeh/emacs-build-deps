@@ -24,14 +24,20 @@ the source with its checksum, the dependencies, and the files to ship. Its funct
 Make a new field optional, and set it only where a package needs it. A field in every recipe
 would change the data digest of every published package, which the next section explains.
 
-There are three kinds of things that a build can use, because they have different
+There are four kinds of things that a build can use, because they have different
 consequences:
 
 | Field                 | Meaning                                                           | After an update of it                                 |
 | --------------------- | ----------------------------------------------------------------- | ----------------------------------------------------- |
 | `hostTools`           | Programs of the system, such as `make`                            | Nothing. The manifest records the version             |
+| `downloadedTools`     | Programs that macOS and Xcode do not have, such as CMake          | Nothing. The manifest records the version and digest  |
 | `buildDependencies`   | Packages that become part of the result, such as static libraries | Every dependent needs a new revision                  |
 | `runtimeDependencies` | Packages whose libraries the result loads                         | Dependents stay, as long as the library is compatible |
+
+[`tools.ts`](../src/build/macos/tools.ts) has the exact version, address, and checksum of each
+program that a build can download. A recipe chooses them for each platform. Nothing of them is
+shipped. A change in that file builds all packages again that are not published, like any
+change of the code of the build. Published packages stay.
 
 Packages ship shared libraries, headers, `.pc` files, and licenses. They do not ship
 static libraries, `.la` files, `*-config` scripts, programs, or manual pages. Most of
@@ -42,6 +48,25 @@ Static libraries that a package itself reads at run time are the exception. The 
 lists them in `supportArchives`, and the manifest has their paths. They must come from the
 source of the package, like its headers. A static library of another package would make
 that package a build dependency.
+
+### Several versions of one package
+
+A program can need an older version of a library, while others need a newer one that is not
+compatible. Then the recipe file exports a list with one recipe for each version. Today only
+Tree-sitter has two: Emacs 29 and 30 use functions that 0.26 removed, and Emacs 31 and later
+use 0.27.
+
+- Every version has its own revision, release, and entry in the store. An update of one of them
+  does not build or publish the other one again.
+- `mise run build <name>` builds all versions of the package.
+- No package can depend on a package with several versions, because the recipe could not say
+  which one it needs. The first package that has to do this must decide how to choose.
+- The versions have files with the same names, so each one needs its own prefix.
+
+The text digest, which the next section explains, covers the whole directory of the recipe. So
+after an update of one version, every build warns that the recipe of the other, published version
+changed. The warning stays until that version has a new release too. During that time, a real
+change of its build steps gives the same warning, so look at the difference before you ignore it.
 
 ## Which packages are built
 
@@ -61,7 +86,7 @@ A package has three identities.
      of every package.
 3. **The build key**, for packages that are not published. It covers both digests of the
    recipe, the platform, the deployment target, the versions of Xcode, the SDK, and the
-   host tools, the code of the build, and the tag and the archive digest of each package
+   tools, the code of the build, and the tag and the archive digest of each package
    that the build uses. The code of the build is `src/build/build.ts` with every file of
    this repository that it imports while it runs. `.build/store` has a directory for each
    key. If a complete build with that key is there, it is reused.
@@ -102,7 +127,8 @@ These rules need only the manifests. [`src/set.ts`](../src/set.ts) applies them 
 a project that pins exact releases in a lockfile can do the same. For the platform in
 question, take every package of the set and every entry of its `dependencies`:
 
-1. A package with that `name` must be in the set.
+1. Exactly one release with that `name` must be in the set. Several releases of one package are
+   alternatives, and are only allowed if nothing in the set depends on that name.
 2. If the package in the set has the same `tag` as the entry, its archive must have the
    digest in `archiveSha256`.
 3. For the kind `runtime`:
@@ -134,7 +160,9 @@ else. Several measures prevent that:
   directory and to devices. It cannot read files of the user or run their programs, and
   the same goes for Homebrew, MacPorts, Nix, `/usr/local`, and `/Library/Frameworks`. If
   the sandbox does not start, the build stops.
-- The source is downloaded and compared with its checksum before the sandbox starts.
+- The source and the downloaded tools are compared with their checksums before the sandbox
+  starts. The tools are unpacked inside of it, into the work directory. Only the commands of the
+  recipe have them in `PATH`.
 - Builds are never cross-compiled. Each platform builds on its own hardware, so that the
   tests of the package run too.
 
@@ -168,7 +196,15 @@ A build enters the store only after all of these:
   to the dynamic linker, and then any library in the process could provide it.
 - The oldest supported system has every function that the libraries import.
 
-libgccjit is the exception to the first point, as [its section](#libgccjit) explains.
+Some packages are exceptions to the first point, because their source has no tests, or only tests
+that need more programs. `test/consumer` uses all of them too.
+
+| Package     | Instead of its own tests                                                             |
+| ----------- | ------------------------------------------------------------------------------------ |
+| libgccjit   | Compiles and runs an example. [Its section](#how-it-is-built) says why               |
+| libwebp     | Encodes a picture without loss, decodes it, and compares both                        |
+| sqlite      | Runs statements with full-text search and an R-tree, and compares the result         |
+| tree-sitter | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library |
 
 ### Functions that are too new
 
@@ -189,8 +225,8 @@ This has limits:
 - A symbol that no header declares fails. The check includes common headers, and the ones
   that the recipe names for each of its `systemLibraries`. A short list in
   [`availability.ts`](../src/build/macos/availability.ts) has the exceptions that the
-  compiler and the linker add by themselves. More packages will need more of them, such as
-  `___strlcpy_chk`. Before you add one, look up since when macOS has it.
+  compiler and the linker add by themselves. Other packages can need more of them. Before you
+  add one, look up since when macOS has it.
 - It works for C names. The next section is about C++.
 - It trusts Apple's headers, and it cannot see a function that changed its behavior.
 
@@ -213,7 +249,8 @@ the same.
 
 An archive has `include/`, `lib/`, and `share/licenses/<name>/` at the top, without a
 directory around them. The intended layout is one prefix with all archives unpacked into
-it, and `test/consumer` tests that.
+it, but only one version of each package. `test/consumer` tests that, with a separate prefix for
+each version of Tree-sitter.
 
 - The install name of a library has only its ABI version, such as `@rpath/libz.1.dylib`.
   A program needs an rpath to the directory of the libraries.
@@ -225,7 +262,7 @@ it, and `test/consumer` tests that.
 
 Each package can also have its own prefix. Then list the `lib/pkgconfig` directory of each
 one in `PKG_CONFIG_PATH`, and give the program an rpath for each `lib` directory. The tests
-do not cover this.
+cover this only for Tree-sitter, which has no dependencies.
 
 `manifest.json` has the field `schemaVersion`, which goes up with every incompatible change
 of the format. For each platform it has the digest of the archive, the deployment target,
@@ -326,6 +363,31 @@ such as those of `zip -X`, and then the signature of the application is not vali
   not wait again, and ends the whole program. A handler with the flag `SA_RESTART` avoids
   this.
 
+## Image and data libraries
+
+The packages have what Emacs uses, and what people often meet. Other optional features are off,
+because each one costs another package or more code to keep up to date.
+
+By default, Emacs for macOS decodes images with the system before it uses these libraries. The
+option `--with-native-image-api` is on, and Emacs 29 to 32 then decode JPEG, PNG, GIF, and TIFF
+that way. So libjpeg-turbo, libtiff, and giflib only do this work in an Emacs that was configured
+with `--without-native-image-api`.
+
+| Package       | What is left out                                        | What a user of Emacs loses                                                                                                                     |
+| ------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| libtiff       | LERC, LZMA2, ZSTD, WebP, and JBIG                       | TIFF files with these kinds of compression, mostly from maps, archives, and fax. With the image API of the system, macOS decides what it reads |
+| libtiff       | libdeflate                                              | Some speed                                                                                                                                     |
+| libjpeg-turbo | The TurboJPEG API                                       | Nothing. Emacs uses the API of libjpeg                                                                                                         |
+| libwebp       | libwebpmux, which writes animations, and libwebpdecoder | Nothing. Emacs only reads WebP                                                                                                                 |
+| lcms2         | The plugins with the GPL license                        | Some speed                                                                                                                                     |
+| sqlite        | GeoPoly, sessions, `dbstat`, STAT4, ICU, higher limits  | SQL that uses these                                                                                                                            |
+| libxml2       | Compressed files, catalogs, and ICU                     | Encodings that only ICU knows. Emacs passes the text itself, and needs no files or catalogs                                                    |
+
+- libxml2 uses the iconv of macOS for all encodings that it does not know itself.
+- SQLite can load extensions, which the one of macOS cannot. That is the reason for the package.
+  Its syntax for queries of FTS3 and FTS4 is the one with parentheses, as in the SQLite of macOS.
+- `libwebpdemux.pc` also names libwebp. Emacs 29 and 30 ask only for the first one, and use both.
+
 ## Add a package
 
 1. Create `recipes/<name>/recipe.ts`, and add it to
@@ -336,9 +398,11 @@ such as those of `zip -X`, and then the signature of the application is not vali
    package uses from it.
 3. Turn off optional features that Emacs does not need, and everything that configure would
    turn on only if it finds a library.
-4. Use `configureMake` for packages with a `configure` script, or call `run` for each
-   command. Add a helper to [`src/build/steps.ts`](../src/build/steps.ts) when the first
-   package with another build system comes.
+4. Use `configureMake` for packages with a `configure` script, `cmake` for packages that need
+   CMake, or call `run` for each command. Add a helper to
+   [`src/build/steps.ts`](../src/build/steps.ts) when the first package with another build
+   system comes. If a program is missing, add it to
+   [`tools.ts`](../src/build/macos/tools.ts), and name it in `downloadedTools`.
 5. Run `mise run build <name>`. The error messages say what is not declared. A failed build
    keeps its work directory in `.build/work`.
 6. Read the list of files that are not shipped, and declare what is missing.
@@ -365,6 +429,7 @@ may need a new `schemaVersion`.
 - **macOS 12, 13, and 14.** GitHub has no runners with them. CI builds on macOS 26, and uses
   the archives on macOS 15 and 27, and on Intel only on macOS 15. For older systems there
   are only the checks of the deployment target and of imported functions.
-- Archives in separate prefixes.
+- Archives in separate prefixes, if they depend on each other.
+- The test suites of SQLite and Tree-sitter.
 - The test suite of GCC, and libgccjit with only the Command Line Tools.
 - That two builds give the same bytes. They do not.

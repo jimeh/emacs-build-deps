@@ -1,0 +1,15 @@
+On macOS, the shared library is linked without LDFLAGS. It then has no space for a
+longer install name, and install_name_tool fails.
+This is needed until upstream uses LDFLAGS there, as it does for other systems.
+
+--- a/Makefile
++++ b/Makefile
+@@ -123,7 +123,7 @@
+ 
+ $(LIBGIFSO): $(OBJECTS) $(HEADERS)
+ ifeq ($(UNAME), Darwin)
+-	$(CC) $(CFLAGS) -dynamiclib -current_version $(LIBVER) $(OBJECTS) -o $(LIBGIFSO)
++	$(CC) $(CFLAGS) $(LDFLAGS) -dynamiclib -current_version $(LIBVER) $(OBJECTS) -o $(LIBGIFSO)
+ else
+ 	$(CC) $(CFLAGS) $(CPPFLAGS) -shared $(LDFLAGS) -Wl,-soname -Wl,$(LIBGIFSOMAJOR) -o $(LIBGIFSO) $(OBJECTS)
+ endif

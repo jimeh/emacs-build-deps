@@ -1,0 +1,29 @@
+A script of the tests writes to /tmp, where the sandbox of the build denies it. The `diff`
+of macOS does the same if it reads from a pipe. Without this, 14 tests fail.
+This is needed until the script of upstream uses TMPDIR, and saves its input in a file.
+
+--- a/tests/tapdiffer
++++ b/tests/tapdiffer
+@@ -35,9 +35,11 @@
+ legend=$1
+ checkfile=$2
+ 
+-trap 'rm /tmp/tapdiff$$' EXIT HUP INT QUIT TERM
++output="${TMPDIR:-/tmp}/tapdiff$$"
++trap 'rm "${output}" "${output}.in"' EXIT HUP INT QUIT TERM
+ 
+-if diff --text "${diffopts}" "${checkfile}" - >/tmp/tapdiff$$
++cat >"${output}.in"
++if diff --text "${diffopts}" "${checkfile}" - <"${output}.in" >"${output}"
+ then
+ 	echo "ok - ${legend}"
+ else
+@@ -45,7 +47,7 @@
+ 	if [ ! "${QUIET}" = 1 ]
+ 	then
+ 		echo "  --- |"
+-		sed </tmp/tapdiff$$ -e 's/^/  /'
++		sed <"${output}" -e 's/^/  /'
+ 		echo "  ..."
+ 	fi
+ fi
