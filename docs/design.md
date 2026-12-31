@@ -254,10 +254,9 @@ the directory `gccjit` beside it to the linker. This directory has three static 
 | `libheapt_w.a`  | Functions for pointers to nested functions              |
 
 GCC always passes all three to the linker, so it cannot link a library if one is missing.
-But compiled code only uses functions from `libgcc.a` today. libgccjit has no nested
-functions, and [thread-local variables](#limits) do not work.
 
-The name of the directory has no dot, because `codesign` rejects such directories in an application.
+The name of the directory has no dot, because `codesign` rejects such directories in an
+application.
 
 The library still contains the directory from the configuration, and searches it. That is
 `/var/empty`. Every Mac has it, it is empty, and only root can write to it, so nobody can
@@ -311,8 +310,9 @@ such as those of `zip -X`, and then the signature of the application is not vali
 - The linker signs compiled code only ad hoc. A program with the hardened runtime may refuse
   to load it, unless it has the entitlement that disables library validation.
 - A thread-local variable, from `gcc_jit_lvalue_set_tls_model`, makes GCC 16.2 crash, and the
-  whole program with it. libgccjit does not declare a function that GCC needs for them on
-  macOS. This is a defect of GCC.
+  whole program with it. This is a defect of GCC: libgccjit does not declare a function that
+  GCC needs for them on macOS. To avoid it, call `gcc_jit_context_get_builtin_function` with
+  `__builtin___emutls_get_address` before the context is compiled.
 - Compiled libraries have no usable debug information. `GCC_JIT_BOOL_OPTION_DEBUGINFO` works,
   but the information stays in a temporary object file, which GCC deletes. The driver option
   `-g` fails with `ld: unknown options: -idsym -dsym`, because the package does not have the

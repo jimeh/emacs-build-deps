@@ -100,14 +100,16 @@ done
 compile load
 run load "$compiled"
 
-# libSystem has this function too, so the right result does not show that the
-# linker found libgcc.a.
+# The library must have its own copy of one function from each static library in
+# lib/gccjit. libSystem has the first one too, so the right result does not show it.
 symbols="$(nm "$compiled")"
-if ! grep -q ' [Tt] ___udivti3$' <<<"$symbols"; then
-  echo "the compiled library has no function from libgcc.a:" >&2
-  echo "$symbols" >&2
-  exit 1
-fi
+for symbol in ___udivti3 ___emutls_get_address ___gcc_nested_func_ptr_deleted; do
+  if ! grep -q " [Tt] $symbol\$" <<<"$symbols"; then
+    echo "the compiled library does not define $symbol:" >&2
+    echo "$symbols" >&2
+    exit 1
+  fi
+done
 
 # Without a deployment target, GCC takes the version of the running system. A GCC
 # that is older than the system can get this wrong.

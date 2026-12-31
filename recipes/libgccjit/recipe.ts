@@ -2,8 +2,8 @@ import { dirname, join, relative } from "node:path";
 import type { PackageRecipe } from "../index.ts";
 
 // The library passes all of these to the linker for every compiled library, so each one
-// must be there. Compiled code only uses libgcc.a, which has the functions for what the
-// processor has no instruction for.
+// must be there. They have the functions for what the processor has no instruction for,
+// for thread-local variables, and for pointers to nested functions.
 const supportArchives = ["libgcc.a", "libemutls_w.a", "libheapt_w.a"];
 
 export const libgccjit: PackageRecipe = {

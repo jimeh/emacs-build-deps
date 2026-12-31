@@ -2,7 +2,6 @@
    writes them into the shared library that the argument names, as Emacs does for
    each .eln file. */
 
-#include <fenv.h>
 #include <libgccjit.h>
 #include <math.h>
 #include <stdio.h>
@@ -60,41 +59,35 @@ static void add_divide(void) {
                                     gcc_jit_param_as_rvalue(params[1])));
 }
 
-/* double NAME (double x, int n) {
-     double before = __builtin_powi (x, n);
-     fesetround (FE_UPWARD);
-     return __builtin_powi (x, n) - before;
-   }
-   Only with -frounding-math does GCC know that the second call can have another
-   result. The context before this one does not have the option. A libgccjit that
-   keeps what it knows about builtins from there calls the function only once.
-   This does not use rint, because it is one instruction on arm64, and GCC merges
-   two of them even with the option. */
-static void add_round(void) {
-  gcc_jit_type *type = gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_DOUBLE);
-  gcc_jit_type *integer = gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_INT);
-  gcc_jit_param *params[] = {gcc_jit_context_new_param(ctxt, NULL, type, "x"),
-                             gcc_jit_context_new_param(ctxt, NULL, integer, "n")};
-  gcc_jit_rvalue *values[] = {gcc_jit_param_as_rvalue(params[0]),
-                              gcc_jit_param_as_rvalue(params[1])};
-  gcc_jit_param *argument = gcc_jit_context_new_param(ctxt, NULL, integer, "mode");
-  gcc_jit_function *imported = gcc_jit_context_new_function(
-      ctxt, NULL, GCC_JIT_FUNCTION_IMPORTED, integer, "fesetround", 1, &argument, 0);
-  gcc_jit_function *power = gcc_jit_context_get_builtin_function(ctxt, "__builtin_powi");
+/* static _Thread_local int counter;
+   int NAME (void) { return counter += 1; }
+   This needs libemutls_w.a. GCC crashes if the context does not get the builtin
+   first, because libgccjit does not declare it by itself. */
+static void add_count(void) {
+  gcc_jit_type *type = gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_INT);
+  gcc_jit_context_get_builtin_function(ctxt, "__builtin___emutls_get_address");
+  gcc_jit_lvalue *counter =
+      gcc_jit_context_new_global(ctxt, NULL, GCC_JIT_GLOBAL_INTERNAL, type, "counter");
+  gcc_jit_lvalue_set_tls_model(counter, GCC_JIT_TLS_MODEL_GLOBAL_DYNAMIC);
   gcc_jit_function *function = gcc_jit_context_new_function(
-      ctxt, NULL, GCC_JIT_FUNCTION_EXPORTED, type, ROUND, 2, params, 0);
+      ctxt, NULL, GCC_JIT_FUNCTION_EXPORTED, type, COUNT, 0, NULL, 0);
   gcc_jit_block *block = gcc_jit_function_new_block(function, NULL);
-  gcc_jit_rvalue *mode = gcc_jit_context_new_rvalue_from_int(ctxt, integer, FE_UPWARD);
-  gcc_jit_lvalue *before = gcc_jit_function_new_local(function, NULL, type, "before");
-  gcc_jit_block_add_assignment(block, NULL, before,
-                               gcc_jit_context_new_call(ctxt, NULL, power, 2, values));
-  gcc_jit_block_add_eval(block, NULL,
-                         gcc_jit_context_new_call(ctxt, NULL, imported, 1, &mode));
-  gcc_jit_block_end_with_return(
-      block, NULL,
-      gcc_jit_context_new_binary_op(ctxt, NULL, GCC_JIT_BINARY_OP_MINUS, type,
-                                    gcc_jit_context_new_call(ctxt, NULL, power, 2, values),
-                                    gcc_jit_lvalue_as_rvalue(before)));
+  gcc_jit_block_add_assignment_op(block, NULL, counter, GCC_JIT_BINARY_OP_PLUS,
+                                  gcc_jit_context_one(ctxt, type));
+  gcc_jit_block_end_with_return(block, NULL, gcc_jit_lvalue_as_rvalue(counter));
+}
+
+/* void NAME (void) { __gcc_nested_func_ptr_deleted (); }, which needs libheapt_w.a.
+   Nothing calls this. test.sh checks that the linker found the function. */
+static void add_nested(void) {
+  gcc_jit_function *function = gcc_jit_context_new_function(
+      ctxt, NULL, GCC_JIT_FUNCTION_EXPORTED,
+      gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_VOID), "nested", 0, NULL, 0);
+  gcc_jit_block *block = gcc_jit_function_new_block(function, NULL);
+  gcc_jit_function *deleted =
+      gcc_jit_context_get_builtin_function(ctxt, "__builtin___gcc_nested_func_ptr_deleted");
+  gcc_jit_block_add_eval(block, NULL, gcc_jit_context_new_call(ctxt, NULL, deleted, 0, NULL));
+  gcc_jit_block_end_with_void_return(block, NULL);
 }
 
 static void start(void) {
@@ -119,8 +112,8 @@ int main(int argc, char **argv) {
   if (failed) return 1;
 
   start();
-  gcc_jit_context_add_command_line_option(ctxt, "-frounding-math");
-  add_round();
+  add_count();
+  add_nested();
   gcc_jit_context_compile_to_file(ctxt, GCC_JIT_OUTPUT_KIND_DYNAMIC_LIBRARY, argv[1]);
   const char *error = gcc_jit_context_get_first_error(ctxt);
   if (error) fprintf(stderr, "libgccjit: %s\n", error);

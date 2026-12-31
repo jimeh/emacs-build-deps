@@ -3,10 +3,9 @@ libstdc++. This can go away when GCC supports it.
 
 - The jit sources include C++ headers after safe-ctype.h, which breaks <locale>.
 - std::_Hash_bytes only exists in libstdc++.
-- Clang fills targetm for arm64 when the library is loaded, but the table of builtins
-  calls it at the same time, which crashes. So each entry of the table is now read when
-  it is needed. Do not keep the entries: they depend on the options of a compile, and
-  the next one can have others.
+- Clang only fills a variable at compile time if every constructor for it is constexpr.
+  One for targetm is not. So targetm was filled when the library is loaded, but the
+  table of builtins calls it at the same time, which crashes.
 
 --- a/gcc/jit/Make-lang.in
 +++ b/gcc/jit/Make-lang.in
@@ -32,93 +31,14 @@ libstdc++. This can go away when GCC supports it.
  }
  
  struct CStringHash {
---- a/gcc/jit/jit-builtins.cc
-+++ b/gcc/jit/jit-builtins.cc
-@@ -33,7 +33,7 @@
- const char *const prefix = "__builtin_";
- const size_t prefix_len = strlen (prefix);
+--- a/gcc/vec.h
++++ b/gcc/vec.h
+@@ -2388,7 +2388,7 @@
+     : m_base (base), m_size (size) {}
  
--/* Create "builtin_data", a const table of the data within builtins.def.  */
-+/* The data of one builtin within builtins.def.  */
- struct builtin_data
- {
-   const char *name;
-@@ -55,11 +55,21 @@
+   template<size_t N>
+-  array_slice (T (&array)[N]) : m_base (array), m_size (N) {}
++  constexpr array_slice (T (&array)[N]) : m_base (array), m_size (N) {}
  
- #define DEF_BUILTIN(X, NAME, CLASS, TYPE, LT, BOTH_P, FALLBACK_P, \
- 		    NONANSI_P, ATTRS, IMPLICIT, COND)		  \
--  {NAME, CLASS, TYPE, BOTH_P, FALLBACK_P, ATTRS, IMPLICIT},
--static const struct builtin_data builtin_data[] =
-+  case X: return {NAME, CLASS, TYPE, BOTH_P, FALLBACK_P, ATTRS, IMPLICIT};
-+
-+/* Return the data for ID, with a NULL name if builtins.def has none.  Some of it
-+   depends on the options of the current compile and on targetm, so do not keep
-+   it for another compile, or read it while the library is being loaded.  */
-+
-+static struct builtin_data
-+get_builtin_data (enum built_in_function id)
- {
-+  switch (id)
-+    {
- #include "builtins.def"
--};
-+    default: return {};
-+    }
-+}
- 
- /* Helper function for find_builtin_by_name.  */
- 
-@@ -109,13 +119,13 @@
- 
-      We start at index 1 to skip the initial entry (BUILT_IN_NONE), which
-      has a NULL name.  */
--  for (unsigned int i = 1; i < ARRAY_SIZE (builtin_data); i++)
-+  for (unsigned int i = 1; i < END_BUILTINS; i++)
-     {
--      const struct builtin_data& bd = builtin_data[i];
--      if (matches_builtin (in_name, bd))
-+      enum built_in_function id = static_cast<enum built_in_function> (i);
-+      if (matches_builtin (in_name, get_builtin_data (id)))
- 	{
- 	  /* Found a match.  */
--	  *out_id = static_cast<enum built_in_function> (i);
-+	  *out_id = id;
- 	  return true;
- 	}
-     }
-@@ -183,7 +193,7 @@
- recording::function *
- builtins_manager::make_builtin_function (enum built_in_function builtin_id)
- {
--  const struct builtin_data& bd = builtin_data[builtin_id];
-+  const struct builtin_data bd = get_builtin_data (builtin_id);
-   enum jit_builtin_type type_id = bd.type;
-   recording::type *t = get_type (type_id);
-   if (!t)
-@@ -642,7 +652,7 @@
- enum built_in_class
- builtins_manager::get_class (enum built_in_function builtin_id)
- {
--  return builtin_data[builtin_id].fnclass;
-+  return get_builtin_data (builtin_id).fnclass;
- }
- 
- /* Is BUILTIN_ID implicit?  */
-@@ -650,7 +660,7 @@
- bool
- builtins_manager::implicit_p (enum built_in_function builtin_id)
- {
--  return builtin_data[builtin_id].implicit_p;
-+  return get_builtin_data (builtin_id).implicit_p;
- }
- 
- /* Get any attributes (in tree form) for the function declaration
-@@ -662,7 +672,7 @@
- tree
- builtins_manager::get_attrs_tree (enum built_in_function builtin_id)
- {
--  enum built_in_attribute attr = builtin_data[builtin_id].attr;
-+  enum built_in_attribute attr = get_builtin_data (builtin_id).attr;
-   return get_attrs_tree (attr);
- }
- 
+   template<typename OtherT>
+   array_slice (const vec<OtherT> &v)
