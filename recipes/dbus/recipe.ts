@@ -30,7 +30,7 @@ export const dbus: PackageRecipe = {
     sha256: "b22886548ec21a2a8347b47f32f0b97ec911c4cac86c421dc1e9ac52ed4d354a",
     directory: "dbus-1.16.6",
   },
-  patches: ["relocatable.patch", "test-socket.patch"],
+  patches: ["open-files.patch", "relocatable.patch", "test-socket.patch"],
   licenses: [
     "COPYING",
     "LICENSES/AFL-2.1.txt",

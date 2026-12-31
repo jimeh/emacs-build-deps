@@ -5,11 +5,13 @@
    library must find the bus itself. DIRECTORY comes first in PATH. */
 
 #include <dbus/dbus.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -170,6 +172,15 @@ int main(int argc, char **argv) {
     setenv("DBUS_SESSION_BUS_ADDRESS", argv[2], 1);
   else
     unsetenv("DBUS_SESSION_BUS_ADDRESS");
+
+  /* libdbus must not try every number up to this limit when it closes files. */
+  struct rlimit files;
+  if (getrlimit(RLIMIT_NOFILE, &files) != 0) return 1;
+  files.rlim_cur = files.rlim_max < INT_MAX ? files.rlim_max : INT_MAX;
+  if (setrlimit(RLIMIT_NOFILE, &files) != 0) {
+    perror("limit of open files");
+    return 1;
+  }
 
   /* Both processes end by themselves if something waits forever. */
   alarm(SECONDS);
