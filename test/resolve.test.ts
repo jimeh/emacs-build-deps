@@ -156,10 +156,14 @@ test.each(["src/build/build.ts", "src/manifest.ts"])(
 test("the code of a build is what its entry point imports", async () => {
   const files = await buildCodeFiles(join(import.meta.dir, ".."));
   expect(files).toContain("src/build/macos/macho.ts");
+  expect(files).toContain("src/build/macos/archives.ts");
+  expect(files).toContain("src/build/macos/cxx.ts");
   expect(files).toContain("src/files.ts");
+  expect(files).toContain("src/versions.ts");
   // Only a type comes from here.
   expect(files).not.toContain("src/resolve.ts");
   expect(files).not.toContain("src/publish.ts");
+  expect(files).not.toContain("src/set.ts");
 });
 
 test("another release of a dependency rebuilds the dependent, even with the same archive", async () => {

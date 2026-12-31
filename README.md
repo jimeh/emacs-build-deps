@@ -6,7 +6,11 @@ the original source, without Homebrew or Nix.
 
 | Package                                             | Version | Platforms                           |
 | --------------------------------------------------- | ------- | ----------------------------------- |
+| [gmp](https://gmplib.org)                           | 6.3.0   | macOS 12 or newer, arm64 and x86_64 |
+| [libgccjit](https://gcc.gnu.org/onlinedocs/jit/)    | 16.2.0  | macOS 12 or newer, arm64 and x86_64 |
 | [libpng](http://www.libpng.org/pub/png/libpng.html) | 1.6.59  | macOS 12 or newer, arm64 and x86_64 |
+| [mpc](https://www.multiprecision.org/mpc/)          | 1.4.1   | macOS 12 or newer, arm64 and x86_64 |
+| [mpfr](https://www.mpfr.org)                        | 4.2.2   | macOS 12 or newer, arm64 and x86_64 |
 | [zlib](https://zlib.net)                            | 1.4     | macOS 12 or newer, arm64 and x86_64 |
 
 There is no release yet.
@@ -39,6 +43,33 @@ cc -o program program.c $(pkg-config --cflags --libs libpng) \
 A package needs the packages in the `dependencies` of its manifest.
 [docs/design.md](docs/design.md#use-a-package) has the details, and the rules for
 combining releases.
+
+### libgccjit
+
+libgccjit is the part of GCC that compiles code for a running program. Emacs uses it for
+native compilation. It needs the packages gmp, mpc, mpfr, and zlib, and it has no `.pc` file:
+
+```bash
+cc -o program program.c -I/path/to/prefix/include -L/path/to/prefix/lib -lgccjit \
+  -Wl,-rpath,/path/to/prefix/lib
+```
+
+The directory `lib/gccjit` has static libraries that go into compiled code. It must stay
+beside `libgccjit.0.dylib`, also in an application. Then the library works in any
+directory, without GCC and without `LIBRARY_PATH`.
+
+Every computer that compiles code with it needs the developer tools of Apple: Xcode, or the
+Command Line Tools, which `xcode-select --install` installs. libgccjit uses these parts:
+
+- `as` and `ld`, which it finds through `PATH`. The ones in `/usr/bin` run those of the
+  tools that `xcode-select` or `DEVELOPER_DIR` chose.
+- the SDK of macOS. It asks `/usr/bin/xcrun` for the path, unless `SDKROOT` has it.
+- `dsymutil`, only for code with debug information
+
+Code that is already compiled needs none of this. By default it only runs on the major
+version of macOS that compiled it, or a newer one. Set `MACOSX_DEPLOYMENT_TARGET` for an
+older one. [docs/design.md](docs/design.md#libgccjit) has more, such as how to sign it in an
+application.
 
 ## Development
 

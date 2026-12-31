@@ -1,0 +1,89 @@
+/* Compiles functions with libgccjit. First it runs them in this process. Then it
+   writes them into the shared library that the argument names, as Emacs does for
+   each .eln file. */
+
+#include <libgccjit.h>
+#include <math.h>
+#include <stdio.h>
+
+#include "gccjit.h"
+
+static gcc_jit_context *ctxt;
+
+/* long NAME (long a, long b) { return a * b + 1; } */
+static void add_multiply(void) {
+  gcc_jit_type *type = gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_LONG);
+  gcc_jit_param *params[] = {gcc_jit_context_new_param(ctxt, NULL, type, "a"),
+                             gcc_jit_context_new_param(ctxt, NULL, type, "b")};
+  gcc_jit_function *function = gcc_jit_context_new_function(
+      ctxt, NULL, GCC_JIT_FUNCTION_EXPORTED, type, MULTIPLY, 2, params, 0);
+  gcc_jit_block *block = gcc_jit_function_new_block(function, NULL);
+  gcc_jit_rvalue *product = gcc_jit_context_new_binary_op(
+      ctxt, NULL, GCC_JIT_BINARY_OP_MULT, type, gcc_jit_param_as_rvalue(params[0]),
+      gcc_jit_param_as_rvalue(params[1]));
+  gcc_jit_block_end_with_return(
+      block, NULL,
+      gcc_jit_context_new_binary_op(ctxt, NULL, GCC_JIT_BINARY_OP_PLUS, type, product,
+                                    gcc_jit_context_one(ctxt, type)));
+}
+
+/* double NAME (double x) { return cos (x); }, which needs libSystem. */
+static void add_cosine(void) {
+  gcc_jit_type *type = gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_DOUBLE);
+  gcc_jit_param *x = gcc_jit_context_new_param(ctxt, NULL, type, "x");
+  gcc_jit_param *argument = gcc_jit_context_new_param(ctxt, NULL, type, "x");
+  gcc_jit_function *imported = gcc_jit_context_new_function(
+      ctxt, NULL, GCC_JIT_FUNCTION_IMPORTED, type, "cos", 1, &argument, 0);
+  gcc_jit_function *function = gcc_jit_context_new_function(
+      ctxt, NULL, GCC_JIT_FUNCTION_EXPORTED, type, COSINE, 1, &x, 0);
+  gcc_jit_block *block = gcc_jit_function_new_block(function, NULL);
+  gcc_jit_rvalue *value = gcc_jit_param_as_rvalue(x);
+  gcc_jit_block_end_with_return(block, NULL,
+                                gcc_jit_context_new_call(ctxt, NULL, imported, 1, &value));
+}
+
+/* unsigned __int128 NAME (unsigned __int128 a, unsigned __int128 b)
+   { return a / b; }, which calls a function of libgcc.a. libSystem has it too, so
+   test.sh checks that the shared library has its own copy. */
+static void add_divide(void) {
+  gcc_jit_type *type = gcc_jit_context_get_type(ctxt, GCC_JIT_TYPE_UINT128_T);
+  gcc_jit_param *params[] = {gcc_jit_context_new_param(ctxt, NULL, type, "a"),
+                             gcc_jit_context_new_param(ctxt, NULL, type, "b")};
+  gcc_jit_function *function = gcc_jit_context_new_function(
+      ctxt, NULL, GCC_JIT_FUNCTION_EXPORTED, type, DIVIDE, 2, params, 0);
+  gcc_jit_block *block = gcc_jit_function_new_block(function, NULL);
+  gcc_jit_block_end_with_return(
+      block, NULL,
+      gcc_jit_context_new_binary_op(ctxt, NULL, GCC_JIT_BINARY_OP_DIVIDE, type,
+                                    gcc_jit_param_as_rvalue(params[0]),
+                                    gcc_jit_param_as_rvalue(params[1])));
+}
+
+static void start(void) {
+  ctxt = gcc_jit_context_acquire();
+  gcc_jit_context_set_int_option(ctxt, GCC_JIT_INT_OPTION_OPTIMIZATION_LEVEL, 2);
+  add_multiply();
+  add_cosine();
+  add_divide();
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+
+  start();
+  gcc_jit_result *result = gcc_jit_context_compile(ctxt);
+  gcc_jit_context_release(ctxt);
+  if (!result) return 1;
+  int failed = check(gcc_jit_result_get_code(result, MULTIPLY),
+                     gcc_jit_result_get_code(result, COSINE),
+                     gcc_jit_result_get_code(result, DIVIDE));
+  gcc_jit_result_release(result);
+  if (failed) return 1;
+
+  start();
+  gcc_jit_context_compile_to_file(ctxt, GCC_JIT_OUTPUT_KIND_DYNAMIC_LIBRARY, argv[1]);
+  const char *error = gcc_jit_context_get_first_error(ctxt);
+  if (error) fprintf(stderr, "libgccjit: %s\n", error);
+  gcc_jit_context_release(ctxt);
+  return error ? 1 : 0;
+}

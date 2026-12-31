@@ -15,7 +15,7 @@ jobs:
           - { platform: macos-arm64, runner: macos-26 }
           - { platform: macos-x86_64, runner: macos-26-intel }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 105
     permissions:
       contents: read
     env:
@@ -46,7 +46,7 @@ jobs:
       # Shorter than the job, so that there is time to save the cache.
       - env:
           GH_TOKEN: ${{ github.token }}
-        timeout-minutes: 50
+        timeout-minutes: 90
         run: mise run build --prune
       # If a package fails, the next run still reuses the ones before it.
       - id: finished

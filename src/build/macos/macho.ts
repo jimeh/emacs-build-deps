@@ -38,7 +38,8 @@ const command = {
   buildVersion: 0x32,
 };
 
-const architectures = new Map([
+/** The names of the CPU types. */
+export const architectures = new Map([
   [0x0100000c, "arm64"],
   [0x01000007, "x86_64"],
 ]);

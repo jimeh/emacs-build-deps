@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Manifest } from "../src/manifest.ts";
 import type { Recipe } from "../src/recipe.ts";
-import { checkSet, compareVersions } from "../src/set.ts";
+import { checkSet } from "../src/set.ts";
+import { compareVersions } from "../src/versions.ts";
 import { makeManifest, makeRecipe } from "./helpers.ts";
 
 const platform = "macos-arm64";

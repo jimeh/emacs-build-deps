@@ -3,11 +3,10 @@ import type { LibraryInfo, RuntimeLibrary } from "../../manifest.ts";
 import type { Recipe } from "../../recipe.ts";
 import { compare } from "../../files.ts";
 import { attempt } from "../run.ts";
-import { checkAvailability, type SystemImport } from "./availability.ts";
+import { checkAvailability, type SystemImport, systemLibrary } from "./availability.ts";
 import { macosPlatform, readBindings, readMachO } from "./macho.ts";
 import type { Toolchain } from "./toolchain.ts";
 
-const systemLibrary = "/usr/lib/libSystem.B.dylib";
 const ownDirectory = "@loader_path";
 
 function installNameOf(file: string): string {

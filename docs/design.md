@@ -38,6 +38,11 @@ static libraries, `.la` files, `*-config` scripts, programs, or manual pages. Mo
 these contain fixed paths, and Emacs does not need them. The build prints what it leaves
 out.
 
+Static libraries that a package itself reads at run time are the exception. The recipe
+lists them in `supportArchives`, and the manifest has their paths. They must come from the
+source of the package, like its headers. A static library of another package would make
+that package a build dependency.
+
 ## Which packages are built
 
 A package has three identities.
@@ -146,6 +151,9 @@ A build enters the store only after all of these:
 - The tests of the package itself pass.
 - The archive has exactly the declared files. Links stay inside the package, and every
   file comes from the directory that the build installed into, or from the source.
+- Each static library in `supportArchives` has only 64-bit objects for the right
+  architecture. Their deployment target can be lower than the configured one, because the
+  linker accepts that.
 - No file contains the path of the work directory, Xcode, the SDK, Homebrew, MacPorts, or
   Nix. A `.pc` file contains no absolute path at all.
 - Each library is for the right architecture, has exactly the configured deployment
@@ -159,6 +167,8 @@ A build enters the store only after all of these:
 - Each imported symbol names the library that it comes from. Some build tools leave this
   to the dynamic linker, and then any library in the process could provide it.
 - The oldest supported system has every function that the libraries import.
+
+libgccjit is the exception to the first point, as [its section](#libgccjit) explains.
 
 ### Functions that are too new
 
@@ -180,13 +190,24 @@ This has limits:
   that the recipe names for each of its `systemLibraries`. A short list in
   [`availability.ts`](../src/build/macos/availability.ts) has the exceptions that the
   compiler and the linker add by themselves. More packages will need more of them, such as
-  `___strcpy_chk`. Before you add one, look up since when macOS has it.
-- It works for C names. The first package that imports C++ functions of the system needs
-  another method for them.
+  `___strlcpy_chk`. Before you add one, look up since when macOS has it.
+- It works for C names. The next section is about C++.
 - It trusts Apple's headers, and it cannot see a function that changed its behavior.
 
 If the warnings make a check of a configure script fail wrongly, set the result of that
 check in the recipe.
+
+### Functions of the C++ library
+
+The C file cannot use C++ functions, because their names in a library depend on their
+types. So the build compares every import from the C++ library of macOS with a list in
+[`cxx.ts`](../src/build/macos/cxx.ts), and reports all names that are missing. The list
+has only what the packages need, and only names that macOS 11 already has for both
+architectures. The file says how to look a name up.
+
+The headers of the C++ library decide which functions become part of a package, and which
+ones it imports. So another version of Xcode can need more names, although the source is
+the same.
 
 ## Use a package
 
@@ -208,11 +229,75 @@ do not cover this.
 
 `manifest.json` has the field `schemaVersion`, which goes up with every incompatible change
 of the format. For each platform it has the digest of the archive, the deployment target,
-the toolchain and its flags, the exported symbols of each library, and what the package
-uses from its dependencies. Paths of the build machine appear as `<work>` and `<sdk>`.
+the toolchain and its flags, the exported symbols of each library, the static libraries
+that the package reads at run time, and what the package uses from its dependencies.
+Paths of the build machine appear as `<work>` and `<sdk>`.
 
 Entries in an archive are sorted, and have a fixed owner and time. This keeps differences
 small, but two builds do not give the same bytes.
+
+## libgccjit
+
+libgccjit is the part of GCC that Emacs uses for native compilation. It is not only a
+library: it runs an assembler and a linker, and it needs files for them.
+
+### How it finds its files
+
+GCC looks for its files in the directory that it was configured for, and that does not
+exist on another computer. A patch lets the library find out where it is itself, and pass
+the directory `gccjit` beside it to the linker. This directory has three static libraries:
+
+| File            | What the compiled code gets from it                     |
+| --------------- | ------------------------------------------------------- |
+| `libgcc.a`      | Functions for what the processor has no instruction for |
+| `libemutls_w.a` | Thread-local variables                                  |
+| `libheapt_w.a`  | Pointers to nested functions                            |
+
+Its name has no dot, because `codesign` rejects such directories in an application.
+
+The library still contains the directory from the configuration, and searches it. That is
+`/var/empty`. Every Mac has it, it is empty, and only root can write to it, so nobody can
+leave files there for GCC to find.
+
+The SDK comes from `SDKROOT`. If that is not set, another patch asks `/usr/bin/xcrun`, as
+the compilers in `/usr/bin` do. The assembler and the linker come from `PATH`. In
+`/usr/bin` they are wrappers for the same developer tools that `xcrun` uses.
+
+### Which macOS compiled code needs
+
+`MACOSX_DEPLOYMENT_TARGET` decides it. Without it, GCC takes the major version of the
+running system, such as 27.0 on every macOS 27. GCC must know how the version of the kernel
+translates to that, so a later major version of macOS can need an update of GCC. Two patches
+have the fix for macOS 27.
+
+### How it is built
+
+- The source is GCC 16.2.0 with four patches. The largest one adds Apple silicon, which no
+  release of GCC supports. It comes from the maintainer of GCC for macOS.
+- Only the compiler for libgccjit is built, once, with Clang and the C++ library of macOS. The
+  usual way builds GCC three times, and then needs its own C++ library.
+- The build pretends to run on macOS 12. Otherwise the defaults of GCC would come from the
+  system of the build machine.
+- The tests of GCC need DejaGnu, which macOS does not have. Instead, the build compiles and
+  runs an example from the documents of GCC. `test/consumer` does more: it moves the
+  libraries, compiles in memory and to a file, and loads that file in another process.
+
+### In an application
+
+`codesign` treats the files in `Contents/Frameworks` as code, so `lib/gccjit` needs
+signatures there too. Sign from the inside out: first each file in `gccjit`, then the
+libraries, and then the application.
+
+### Limits
+
+- The linker signs compiled code only ad hoc. A program with the hardened runtime may refuse
+  to load it, unless it has the entitlement that disables library validation.
+- GCC runs inside of the program that uses it, and does not restore what it changes there.
+  It installs its own handlers for `SIGINT`, `SIGHUP`, `SIGTERM`, and `SIGPIPE`, unless the
+  program ignores them, and it sets `SIGCHLD` to the default.
+- If another signal interrupts GCC while it waits for the assembler or the linker, it does
+  not wait again, and ends the whole program. A handler with the flag `SA_RESTART` avoids
+  this.
 
 ## Add a package
 
@@ -254,4 +339,5 @@ may need a new `schemaVersion`.
   the archives on macOS 15 and 27, and on Intel only on macOS 15. For older systems there
   are only the checks of the deployment target and of imported functions.
 - Archives in separate prefixes.
+- The test suite of GCC, and libgccjit with only the Command Line Tools.
 - That two builds give the same bytes. They do not.

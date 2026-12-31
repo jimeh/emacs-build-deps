@@ -1,0 +1,17 @@
+gmp.h records the compiler and the flags of the build, which contain paths of the
+build machine. Only configure scripts read them, to choose a default compiler.
+This is needed for as long as upstream records them.
+
+--- a/gmp-h.in
++++ b/gmp-h.in
+@@ -2331,8 +2331,8 @@
+ };
+ 
+ /* Define CC and CFLAGS which were used to build this version of GMP */
+-#define __GMP_CC "@CC@"
+-#define __GMP_CFLAGS "@CFLAGS@"
++#define __GMP_CC "cc"
++#define __GMP_CFLAGS "-O2"
+ 
+ /* Major version number is the value of __GNU_MP__ too, above. */
+ #define __GNU_MP_VERSION            6

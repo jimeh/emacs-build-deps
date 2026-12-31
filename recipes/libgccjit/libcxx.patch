@@ -1,0 +1,116 @@
+Builds libgccjit with clang and libc++. GCC is usually built by itself, with its own
+libstdc++. This can go away when GCC supports it.
+
+- The jit sources include C++ headers after safe-ctype.h, which breaks <locale>.
+- std::_Hash_bytes only exists in libstdc++.
+- Clang fills targetm for arm64 when the library is loaded, but the table of builtins
+  calls it at the same time. Without this, loading the library crashes.
+
+--- a/gcc/jit/Make-lang.in
++++ b/gcc/jit/Make-lang.in
+@@ -149,6 +149,10 @@
+ 
+ # All language-specific object files for jit.
+ jit_OBJS = $(JIT_OBJS) $(JIT_TARGET_OBJS)
++
++# The headers of this directory include C++ headers after safe-ctype.h, which
++# replaces isalpha and others with macros that break <locale> of libc++.
++$(foreach obj,$(filter jit/%,$(JIT_OBJS)) $(JIT_TARGET_OBJS),$(eval CFLAGS-$(obj) += -include locale))
+ 
+ # Use strict warnings for this front end.
+ jit-warn = $(STRICT_WARN)
+--- a/gcc/jit/jit-target.h
++++ b/gcc/jit/jit-target.h
+@@ -32,7 +32,7 @@
+ static size_t hash_cstr (const char *s)
+ {
+   const size_t seed = 0;
+-  return std::_Hash_bytes (s, std::strlen (s), seed);
++  return iterative_hash (s, std::strlen (s), seed);
+ }
+ 
+ struct CStringHash {
+--- a/gcc/jit/jit-builtins.cc
++++ b/gcc/jit/jit-builtins.cc
+@@ -33,7 +33,7 @@
+ const char *const prefix = "__builtin_";
+ const size_t prefix_len = strlen (prefix);
+ 
+-/* Create "builtin_data", a const table of the data within builtins.def.  */
++/* A const table of the data within builtins.def.  */
+ struct builtin_data
+ {
+   const char *name;
+@@ -56,10 +56,20 @@
+ #define DEF_BUILTIN(X, NAME, CLASS, TYPE, LT, BOTH_P, FALLBACK_P, \
+ 		    NONANSI_P, ATTRS, IMPLICIT, COND)		  \
+   {NAME, CLASS, TYPE, BOTH_P, FALLBACK_P, ATTRS, IMPLICIT},
+-static const struct builtin_data builtin_data[] =
++
++/* Return the entry for ID, or NULL after the last one.  The table is created on
++   first use: some entries call hooks of targetm, which may itself be initialized
++   at run time, and the order between files is undefined.  */
++
++static const struct builtin_data *
++get_builtin_data (unsigned int id)
+ {
++  static const struct builtin_data table[] =
++  {
+ #include "builtins.def"
+-};
++  };
++  return id < ARRAY_SIZE (table) ? &table[id] : NULL;
++}
+ 
+ /* Helper function for find_builtin_by_name.  */
+ 
+@@ -109,10 +119,10 @@
+ 
+      We start at index 1 to skip the initial entry (BUILT_IN_NONE), which
+      has a NULL name.  */
+-  for (unsigned int i = 1; i < ARRAY_SIZE (builtin_data); i++)
++  for (unsigned int i = 1; const struct builtin_data *bd = get_builtin_data (i);
++       i++)
+     {
+-      const struct builtin_data& bd = builtin_data[i];
+-      if (matches_builtin (in_name, bd))
++      if (matches_builtin (in_name, *bd))
+ 	{
+ 	  /* Found a match.  */
+ 	  *out_id = static_cast<enum built_in_function> (i);
+@@ -183,7 +193,7 @@
+ recording::function *
+ builtins_manager::make_builtin_function (enum built_in_function builtin_id)
+ {
+-  const struct builtin_data& bd = builtin_data[builtin_id];
++  const struct builtin_data& bd = *get_builtin_data (builtin_id);
+   enum jit_builtin_type type_id = bd.type;
+   recording::type *t = get_type (type_id);
+   if (!t)
+@@ -642,7 +652,7 @@
+ enum built_in_class
+ builtins_manager::get_class (enum built_in_function builtin_id)
+ {
+-  return builtin_data[builtin_id].fnclass;
++  return get_builtin_data (builtin_id)->fnclass;
+ }
+ 
+ /* Is BUILTIN_ID implicit?  */
+@@ -650,7 +660,7 @@
+ bool
+ builtins_manager::implicit_p (enum built_in_function builtin_id)
+ {
+-  return builtin_data[builtin_id].implicit_p;
++  return get_builtin_data (builtin_id)->implicit_p;
+ }
+ 
+ /* Get any attributes (in tree form) for the function declaration
+@@ -662,7 +672,7 @@
+ tree
+ builtins_manager::get_attrs_tree (enum built_in_function builtin_id)
+ {
+-  enum built_in_attribute attr = builtin_data[builtin_id].attr;
++  enum built_in_attribute attr = get_builtin_data (builtin_id)->attr;
+   return get_attrs_tree (attr);
+ }
+ 
