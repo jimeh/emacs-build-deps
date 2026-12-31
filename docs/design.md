@@ -247,13 +247,17 @@ GCC looks for its files in the directory that it was configured for, and that do
 exist on another computer. A patch lets the library find out where it is itself, and pass
 the directory `gccjit` beside it to the linker. This directory has three static libraries:
 
-| File            | What the compiled code gets from it                     |
+| File            | Content                                                 |
 | --------------- | ------------------------------------------------------- |
 | `libgcc.a`      | Functions for what the processor has no instruction for |
-| `libemutls_w.a` | Thread-local variables                                  |
-| `libheapt_w.a`  | Pointers to nested functions                            |
+| `libemutls_w.a` | Functions for thread-local variables                    |
+| `libheapt_w.a`  | Functions for pointers to nested functions              |
 
-Its name has no dot, because `codesign` rejects such directories in an application.
+GCC always passes all three to the linker, so it cannot link a library if one is missing.
+But compiled code only uses functions from `libgcc.a` today. libgccjit has no nested
+functions, and [thread-local variables](#limits) do not work.
+
+The name of the directory has no dot, because `codesign` rejects such directories in an application.
 
 The library still contains the directory from the configuration, and searches it. That is
 `/var/empty`. Every Mac has it, it is empty, and only root can write to it, so nobody can
@@ -284,14 +288,35 @@ have the fix for macOS 27.
 
 ### In an application
 
-`codesign` treats the files in `Contents/Frameworks` as code, so `lib/gccjit` needs
-signatures there too. Sign from the inside out: first each file in `gccjit`, then the
-libraries, and then the application.
+Put the directory `gccjit` into the resources, and a relative link to it beside the
+libraries:
+
+```text
+Contents/Frameworks/libgccjit.0.dylib
+Contents/Frameworks/gccjit -> ../Resources/gccjit
+Contents/Resources/gccjit/*.a
+```
+
+libgccjit finds its files through the link. They are resources, so the signature of the
+application covers them, and `codesign` finds a changed file. Only the libraries need
+signatures of their own. Sign them first, and then the application.
+
+Do not put the directory itself into `Contents/Frameworks`. `codesign` treats every file
+there as code, so each static library would need its own signature. It is not a Mach-O file,
+so `codesign` stores that signature in extended attributes. Some archives do not keep these,
+such as those of `zip -X`, and then the signature of the application is not valid any more.
 
 ### Limits
 
 - The linker signs compiled code only ad hoc. A program with the hardened runtime may refuse
   to load it, unless it has the entitlement that disables library validation.
+- A thread-local variable, from `gcc_jit_lvalue_set_tls_model`, makes GCC 16.2 crash, and the
+  whole program with it. libgccjit does not declare a function that GCC needs for them on
+  macOS. This is a defect of GCC.
+- Compiled libraries have no usable debug information. `GCC_JIT_BOOL_OPTION_DEBUGINFO` works,
+  but the information stays in a temporary object file, which GCC deletes. The driver option
+  `-g` fails with `ld: unknown options: -idsym -dsym`, because the package does not have the
+  program `collect2` of GCC, which would handle these options.
 - GCC runs inside of the program that uses it, and does not restore what it changes there.
   It installs its own handlers for `SIGINT`, `SIGHUP`, `SIGTERM`, and `SIGPIPE`, unless the
   program ignores them, and it sets `SIGCHLD` to the default.

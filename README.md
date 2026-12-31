@@ -54,9 +54,10 @@ cc -o program program.c -I/path/to/prefix/include -L/path/to/prefix/lib -lgccjit
   -Wl,-rpath,/path/to/prefix/lib
 ```
 
-The directory `lib/gccjit` has static libraries that go into compiled code. It must stay
-beside `libgccjit.0.dylib`, also in an application. Then the library works in any
-directory, without GCC and without `LIBRARY_PATH`.
+The directory `lib/gccjit` has static libraries for compiled code. libgccjit looks for
+`gccjit` beside `libgccjit.0.dylib`, so keep them together. It can also be a link to the
+directory, which is the best way [in an application](docs/design.md#in-an-application).
+Then the library works in any directory, without GCC and without `LIBRARY_PATH`.
 
 Every computer that compiles code with it needs the developer tools of Apple: Xcode, or the
 Command Line Tools, which `xcode-select --install` installs. libgccjit uses these parts:
@@ -64,12 +65,10 @@ Command Line Tools, which `xcode-select --install` installs. libgccjit uses thes
 - `as` and `ld`, which it finds through `PATH`. The ones in `/usr/bin` run those of the
   tools that `xcode-select` or `DEVELOPER_DIR` chose.
 - the SDK of macOS. It asks `/usr/bin/xcrun` for the path, unless `SDKROOT` has it.
-- `dsymutil`, only for code with debug information
 
 Code that is already compiled needs none of this. By default it only runs on the major
 version of macOS that compiled it, or a newer one. Set `MACOSX_DEPLOYMENT_TARGET` for an
-older one. [docs/design.md](docs/design.md#libgccjit) has more, such as how to sign it in an
-application.
+older one. [docs/design.md](docs/design.md#libgccjit) has more, such as its limits.
 
 ## Development
 

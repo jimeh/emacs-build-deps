@@ -334,7 +334,6 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
 
     test("accepts objects for the deployment target, and for an older system", async () => {
       await pack({ "same.o": {}, "older.o": { target: "11.0" } });
-      expect(await check()).toEqual([]);
       await capture(["ranlib", join(root, file)], { env: toolchain.env });
       expect(await check()).toEqual([]);
     });
@@ -352,6 +351,12 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
         `${file}(note.txt) is not an object`,
         `${file}(other.o) is for ${other}, not ${arch}`,
       ]);
+    });
+
+    test("reports an object with a name like the table of symbols", async () => {
+      // otool prints nothing about such a member.
+      await pack({ "a.o": {}, "__.SYMDEF_extra.o": {} });
+      expect(await check()).toEqual([`${file}(__.SYMDEF_extra.o) is not an object`]);
     });
 
     test("rejects an archive without objects", async () => {

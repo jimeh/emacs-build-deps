@@ -3,6 +3,9 @@ import { capture } from "../run.ts";
 import { architectures, macosPlatform } from "./macho.ts";
 import type { Toolchain } from "./toolchain.ts";
 
+/** The names that ranlib gives the table of all symbols, which otool does not print. */
+const symbolTables = new Set(["__.SYMDEF", "__.SYMDEF SORTED"]);
+
 /**
  * Checks that a static library has only objects that the linker can use for the
  * deployment target. Their target can be lower, because the linker accepts that.
@@ -16,10 +19,9 @@ export async function inspectArchive(
   { env }: Pick<Toolchain, "env">,
 ): Promise<string[]> {
   const options = { cwd: root, env };
-  // The first member can be a table of all symbols.
   const members = (await capture(["ar", "-t", file], options))
     .split("\n")
-    .filter((member) => member !== "" && !member.startsWith("__.SYMDEF"));
+    .filter((member) => member !== "" && !symbolTables.has(member));
   if (members.length === 0) return [`${file} has no objects`];
 
   // For each object, otool prints a line such as lib/liba.a(a.o): and then its

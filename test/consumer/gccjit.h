@@ -4,10 +4,12 @@
 #define MULTIPLY "multiply_and_add_one"
 #define COSINE "cosine"
 #define DIVIDE "divide"
+#define ROUND "power_rounding_error"
 
 typedef long multiply_function(long, long);
 typedef double cosine_function(double);
 typedef unsigned __int128 divide_function(unsigned __int128, unsigned __int128);
+typedef double round_function(double, int);
 
 /* Calls the compiled functions, and returns 0 if the results are right. */
 static inline int check(void *multiply, void *cosine, void *divide) {

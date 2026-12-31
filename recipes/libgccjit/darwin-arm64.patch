@@ -1,9 +1,13 @@
 Support for Apple silicon, which no release of GCC has. This is the branch of the
-maintainer of GCC for macOS, without its tests and documents:
-https://github.com/iains/gcc-16-branch at 97f8cc058fcb386fda01ccba81202131bd8637c8,
-compared with the tag releases/gcc-16.2.0. It also has the first half of the fix for
-macOS 27, commit bd4b33d265d44bfb3222c7bb962818179242bf4b of GCC. Replace it with the
-branch for the new version when GCC is updated.
+maintainer of GCC for macOS, compared with GCC 16.2.0:
+https://github.com/iains/gcc-16-branch at 97f8cc058fcb386fda01ccba81202131bd8637c8.
+Only its changes of gcc/testsuite, README.md, gcc/config/aarch64/darwinpcs.md, and
+gcc/doc/sourcebuild.texi are left out. The changes of tm.texi must stay, because the
+build of GCC compares that file with target.def.
+
+It also has the first half of the fix for macOS 27, commit
+bd4b33d265d44bfb3222c7bb962818179242bf4b of GCC. Replace this patch with the branch for
+the new version when GCC is updated.
 
 diff --git a/configure b/configure
 index 083e8823d2b6..314fa3f48f69 100755
