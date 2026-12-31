@@ -122,7 +122,7 @@ loaded lcms liblcms2.2.dylib
 compile extension -dynamiclib "-I$prefix/include"
 run sqlite "$work/extension"
 loaded sqlite libsqlite3.0.dylib
-run xml
+run xml "$here/fixture-catalog.xml"
 loaded xml libxml2.16.dylib
 
 # giflib has no .pc file.

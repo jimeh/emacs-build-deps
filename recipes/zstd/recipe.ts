@@ -10,8 +10,13 @@ export const zstd: PackageRecipe = {
     directory: "zstd-1.6.0",
   },
   patches: [],
-  // The last two are from other authors.
-  licenses: ["LICENSE", "lib/dictBuilder/divsufsort.c", "lib/common/threading.c"],
+  // The others name more owners of the copyright, and some have their own terms.
+  licenses: [
+    "LICENSE",
+    "lib/common/threading.c",
+    "lib/common/xxhash.c",
+    "lib/dictBuilder/divsufsort.c",
+  ],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   downloadedTools: { "macos-arm64": ["cmake"], "macos-x86_64": ["cmake"] },
@@ -30,10 +35,11 @@ export const zstd: PackageRecipe = {
         "-DZSTD_BUILD_PROGRAMS=OFF",
         "-DZSTD_BUILD_TESTS=ON",
         // The first test measures each function, and once is enough. The others try random
-        // input. Without a limit they take many minutes.
+        // input. Without a limit they take many minutes, and without a seed every build would
+        // test something else.
         "-DZSTD_FULLBENCH_FLAGS=-i1",
-        "-DZSTD_FUZZER_FLAGS=-T30s",
-        "-DZSTD_ZSTREAM_FLAGS=-T30s",
+        "-DZSTD_FUZZER_FLAGS=-s1;-T30s",
+        "-DZSTD_ZSTREAM_FLAGS=-s1;-T30s",
       ],
     });
   },

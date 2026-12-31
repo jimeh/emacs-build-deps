@@ -1,4 +1,5 @@
 #include <libxml/HTMLparser.h>
+#include <libxml/catalog.h>
 #include <libxml/parser.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,20 +22,35 @@ static int check(const char *kind, xmlDocPtr document) {
   return !same;
 }
 
-int main(void) {
+/* The catalog NAME gives another address for this one. */
+static int check_catalog(const char *name) {
+  if (xmlLoadCatalog(name) != 0) {
+    fprintf(stderr, "cannot load %s\n", name);
+    return 1;
+  }
+  xmlChar *uri = xmlCatalogResolveSystem(BAD_CAST "http://example.com/a.dtd");
+  int same = uri && strcmp((const char *)uri, "file:///local/a.dtd") == 0;
+  if (!same) fprintf(stderr, "the catalog has %s\n", uri ? (const char *)uri : "nothing");
+  xmlFree(uri);
+  return !same;
+}
+
+int main(int argc, char **argv) {
   static const char xml[] = "<?xml version='1.0' encoding='KOI8-R'?><a><b>" KOI8 "</b></a>";
   /* The missing end tags are normal in HTML. */
   static const char html[] = "<!DOCTYPE html><html><body><p>" KOI8;
 
+  if (argc != 2) return 2;
   LIBXML_TEST_VERSION
-  if (!xmlHasFeature(XML_WITH_CATALOG) || !xmlHasFeature(XML_WITH_SCHEMATRON)) {
-    fprintf(stderr, "the support for catalogs or Schematron is missing\n");
+  if (!xmlHasFeature(XML_WITH_SCHEMATRON)) {
+    fprintf(stderr, "the support for Schematron is missing\n");
     return 1;
   }
+  if (check_catalog(argv[1])) return 1;
   if (check("XML", xmlReadMemory(xml, sizeof xml - 1, "a.xml", NULL, XML_PARSE_NONET))) return 1;
   if (check("HTML", htmlReadMemory(html, sizeof html - 1, "a.html", "KOI8-R", HTML_PARSE_NONET)))
     return 1;
   xmlCleanupParser();
-  printf("libxml2 %s: the text in XML and HTML is right\n", LIBXML_DOTTED_VERSION);
+  printf("libxml2 %s: the catalog, and the text in XML and HTML, are right\n", LIBXML_DOTTED_VERSION);
   return 0;
 }

@@ -368,11 +368,14 @@ such as those of `zip -X`, and then the signature of the application is not vali
 
 ## Image and data libraries
 
-The packages can do at least what the libraries of Nix can do that the
+The packages have at least the optional features of the libraries of Nix that the
 [builds of Emacs](https://github.com/jimeh/build-emacs-for-macos) used before. This is also why
 some packages have more than Emacs itself calls. When you add or update a package, compare its
 options with the recipe in Nixpkgs. Other optional features are off, because each one costs
 another package or more code to keep up to date.
+
+This does not bring back what a newer version removed. libxml2 no longer exports the functions
+`xmlUCS*`, and zstd has no `ZSTD_copyCCtx` and `ZSTD_copyDCtx`. Emacs 29 to 32 call none of them.
 
 By default, Emacs for macOS decodes images with the system before it uses these libraries. The
 option `--with-native-image-api` is on, and Emacs 29 to 32 then decode JPEG, PNG, GIF, and TIFF
@@ -389,21 +392,22 @@ Some features only come from another package or a patch:
 These are left out. Except for the first one, they are also not in the libraries of Nix that the
 builds of Emacs used, or not in the application:
 
-| Package       | What is left out                                        | What a user of Emacs loses                                       |
-| ------------- | ------------------------------------------------------- | ---------------------------------------------------------------- |
-| sqlite        | The SQL function `fts3_tokenizer`                       | Nothing. Emacs cannot use it, and SQLite warns that it is unsafe |
-| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`       | SQL that uses these                                              |
-| libtiff       | JBIG                                                    | TIFF files with this kind of compression, mostly from fax        |
-| libjpeg-turbo | The TurboJPEG API                                       | Nothing. Emacs uses the API of libjpeg                           |
-| libwebp       | libwebpmux, which writes animations, and libwebpdecoder | Nothing. Emacs only reads WebP                                   |
-| lcms2         | The plugins with the GPL license                        | Some speed                                                       |
-| libxml2       | Compressed files, and ICU                               | Encodings that only ICU knows. Emacs passes the text itself      |
+| Package       | What is left out                                        | What a user of Emacs loses                                   |
+| ------------- | ------------------------------------------------------- | ------------------------------------------------------------ |
+| sqlite        | `fts3_tokenizer` with values in the text of the SQL     | Only this form, which SQLite calls unsafe. Bound values work |
+| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`       | SQL that uses these                                          |
+| libtiff       | JBIG                                                    | TIFF files with this kind of compression, mostly from fax    |
+| libjpeg-turbo | The TurboJPEG API                                       | Nothing. Emacs uses the API of libjpeg                       |
+| libwebp       | libwebpmux, which writes animations, and libwebpdecoder | Nothing. Emacs only reads WebP                               |
+| lcms2         | The plugins with the GPL license                        | Some speed                                                   |
+| libxml2       | Compressed files, and ICU                               | Encodings that only ICU knows. Emacs passes the text itself  |
 
 - libxml2 uses the iconv of macOS for all encodings that it does not know itself.
-- libxml2 looks for the default catalogs in `/etc/xml` and `/etc/sgml`, which macOS does not have.
+- libxml2 looks for the default catalog in `/etc/xml/catalog`, which macOS does not have.
   `XML_CATALOG_FILES` can name others.
 - SQLite can load extensions, which the one of macOS cannot. That is the reason for the package.
-  It overwrites deleted data with zeros, and accepts longer queries than usual, as in Nix.
+  It overwrites deleted data with zeros, and accepts more variables and deeper expressions than
+  usual, as in Nix.
   Its syntax for queries of FTS3 and FTS4 is the one with parentheses, as in the SQLite of macOS.
 - `libwebpdemux.pc` also names libwebp. Emacs 29 and 30 ask only for the first one, and use both.
 
@@ -415,8 +419,9 @@ builds of Emacs used, or not in the application:
 2. Declare every library that it uses. Use a package of this repository if there is one, and
    `systemLibraries` for a library that macOS has, with the headers that declare what the
    package uses from it.
-3. Turn off optional features that Emacs does not need, and everything that configure would
-   turn on only if it finds a library.
+3. Turn on the optional features that the recipe in Nixpkgs has, and turn off the others. See
+   [image and data libraries](#image-and-data-libraries). Also turn off everything that
+   configure would turn on only if it finds a library.
 4. Use `configureMake` for packages with a `configure` script, `cmake` for packages that need
    CMake, or call `run` for each command. Add a helper to
    [`src/build/steps.ts`](../src/build/steps.ts) when the first package with another build

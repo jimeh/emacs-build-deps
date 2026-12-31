@@ -38,8 +38,11 @@ static int check_animation(const char *name) {
   }
   for (unsigned f = 0; f < frames; f++) {
     png_read_frame_head(png, info);
-    png_get_next_frame_fcTL(png, info, &width, &height, &left, &top, &delay, &scale, &dispose,
-                            &blend);
+    if (!png_get_next_frame_fcTL(png, info, &width, &height, &left, &top, &delay, &scale,
+                                 &dispose, &blend)) {
+      fprintf(stderr, "frame %u has no header\n", f);
+      return 1;
+    }
     if (width != 16 || height != 16 || delay != delays[f] || scale != 1000) {
       fprintf(stderr, "frame %u is %u by %u for %u/%u seconds\n", f, width, height, delay, scale);
       return 1;
@@ -55,6 +58,7 @@ static int check_animation(const char *name) {
       }
     }
   }
+  png_read_end(png, info);
   png_destroy_read_struct(&png, &info, NULL);
   fclose(file);
   return 0;

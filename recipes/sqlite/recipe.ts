@@ -4,7 +4,8 @@ import type { PackageRecipe } from "../index.ts";
 const version = "3.55.0";
 
 // Uses full-text search, a query that needs parentheses, an R-tree, and some optional
-// functions. The last two results are a limit and a default.
+// functions. The last two results are a default, and the number of options and limits that
+// were found.
 const statements = `
 CREATE VIRTUAL TABLE new USING fts5(text);
 INSERT INTO new VALUES ('one'), ('two');
@@ -20,10 +21,12 @@ SELECT sqlite_version(),
   (SELECT count(*) > 0 FROM dbstat),
   soundex('Emacs'),
   geopoly_area('[[0,0],[1,0],[1,1],[0,1],[0,0]]'),
-  sqlite_compileoption_used('MAX_EXPR_DEPTH=10000'),
-  (SELECT secure_delete FROM pragma_secure_delete);
+  (SELECT secure_delete FROM pragma_secure_delete),
+  (SELECT count(*) FROM pragma_compile_options WHERE compile_options IN (
+    'ENABLE_PREUPDATE_HOOK', 'ENABLE_RBU', 'ENABLE_SESSION', 'ENABLE_STMT_SCANSTATUS',
+    'ENABLE_UNLOCK_NOTIFY', 'MAX_EXPR_DEPTH=10000', 'MAX_VARIABLE_NUMBER=250000'));
 `;
-const expected = `${version}|two|2|2|ok|1|E520|1.0|1|1`;
+const expected = `${version}|two|2|2|ok|1|E520|1.0|1|7`;
 
 // The options and limits of Nix, for which configure has no argument.
 const definitions = [
