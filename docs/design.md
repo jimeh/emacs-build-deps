@@ -233,10 +233,10 @@ too.
 | zstd         | The tests of the library, with less time for random input, and without the program                                                 |
 | sqlite       | Runs statements with full-text search and an R-tree, and compares the result                                                       |
 | tree-sitter  | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library                                               |
-| libunistring | All tests. Eight must fail, because of [the iconv of macOS](#iconv)                                                                |
+| libunistring | All tests. A patch changes what eight of them expect of [the iconv of macOS](#iconv)                                               |
 | p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these |
 | gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                |
-| dbus         | The tests that need no GLib. Then its own bus answers one of its programs                                                          |
+| dbus         | The tests that need no GLib. Most need a library that is not safe to ship, so they have their own build                            |
 
 ### Functions that are too new
 
@@ -467,8 +467,8 @@ p11-kit. An application with the hardened runtime needs the entitlement
 
 ### Certificates
 
-`gnutls_certificate_set_x509_system_trust` reads `/etc/ssl/cert.pem`, which is a part of macOS, and then
-asks the modules of p11-kit.
+`gnutls_certificate_set_x509_system_trust` uses the certificates in `/etc/ssl/cert.pem`, which is a part of
+macOS, and those that a module of p11-kit marks as trusted.
 
 By default, GnuTLS for macOS would read the keychain instead. It adds every certificate that has a
 trust setting, and does not look at the setting. So it would also trust a certificate that the user
@@ -505,13 +505,13 @@ hardened runtime.
 ### iconv
 
 libunistring and libidn2 use the iconv of macOS. Since macOS 14.4, it replaces a character that the
-other encoding does not have, and reports no error. The configure scripts call that broken, and would
-then build libraries that convert nothing. So the recipes set the result of this check, which also
-makes it independent of the build machine.
+other encoding does not have with a similar one, and reports no error. For example, it converts `ł` to
+`l` for ISO 8859-1. It still reports an error for a character without a similar one, such as `€`. The
+configure scripts call that broken, and would then build libraries that convert nothing. So the recipes
+set the result of this check, which also makes it independent of the build machine.
 
-Eight tests of libunistring fail because of the difference. All of them convert to an old encoding, and
-expect an error for such a character. A patch lists them, and the build stops if another test fails, or
-if one of them passes. GnuTLS and Emacs do not use these functions.
+Eight tests of libunistring convert `ł` and expect an error. A patch changes only that expectation, so
+everything else in these tests still counts. GnuTLS and Emacs do not use these functions.
 
 ### What is left out
 
@@ -573,6 +573,7 @@ may need a new `schemaVersion`.
   `socat`, `ldd`, `cmocka`, the trust module of p11-kit, Brotli, Zstandard, SRP, SSL 3.0, or the FIPS
   mode. They skip themselves. A patch does the same for one test of OCSP, because the `openssl` of macOS
   does not know an option that it needs. For 16 of its 25 fuzz tests, the source archive has no data.
+- The tests of D-Bus that need GLib.
 - A real smart card, the bus of Homebrew, and a TLS connection to another computer.
 - p11-kit in a program that is really setgid.
 - That two builds give the same bytes. They do not.

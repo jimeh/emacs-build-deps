@@ -9,12 +9,20 @@ export const gnutls: PackageRecipe = {
     sha256: "7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a",
     directory: "gnutls-3.8.14",
   },
-  patches: ["ocsp-attime.patch"],
+  patches: ["no-timeout.patch", "ocsp-attime.patch"],
   licenses: [
-    // COPYING is only for the programs and the tests.
     "COPYING.LESSERv2",
-    // These parts have their own terms. The first one is also for the assembly for arm64.
+    // Some files come from Nettle. Their terms are version 2 or later of the GPL, or version 3
+    // or later of the LGPL. This is version 3 of the GPL, and the second file has the notice.
+    "COPYING",
+    "lib/nettle/int/mpn-base256.c",
+    // The assembly for both processors. license.txt has the terms, but not all notices that
+    // the files have. The second one is only in SHA-2 for arm64, and the last one in the code
+    // for processors of VIA. All others have the notice that sha256-armv8.S begins with.
     "lib/accelerated/x86/license.txt",
+    "lib/accelerated/aarch64/macosx/sha256-armv8.S",
+    "lib/accelerated/x86/macosx/e_padlock-x86_64.s",
+    // These parts have their own terms.
     "lib/crau/LICENSE",
     "lib/extras/randomart.c",
     "lib/inih/LICENSE.txt",

@@ -154,12 +154,17 @@ int main(void) {
                  GNUTLS_CERT_INVALID | GNUTLS_CERT_UNEXPECTED_OWNER))
     return 1;
 
-  /* The certificates of macOS. */
+  /* The certificates of macOS. A module of p11-kit on this Mac could add more. */
+  check("credentials", gnutls_certificate_allocate_credentials(&credentials));
+  int in_file = gnutls_certificate_set_x509_trust_file(credentials, "/etc/ssl/cert.pem",
+                                                       GNUTLS_X509_FMT_PEM);
+  check("trust file", in_file);
+  gnutls_certificate_free_credentials(credentials);
   check("credentials", gnutls_certificate_allocate_credentials(&credentials));
   int count = gnutls_certificate_set_x509_system_trust(credentials);
   check("system trust", count);
-  if (count == 0) {
-    fprintf(stderr, "GnuTLS found no certificates of the system\n");
+  if (count == 0 || count < in_file) {
+    fprintf(stderr, "GnuTLS found %d certificates of the system instead of %d\n", count, in_file);
     return 1;
   }
   gnutls_certificate_free_credentials(credentials);

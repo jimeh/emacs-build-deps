@@ -1,0 +1,16 @@
+Puts the socket of the bus for run-test-systemserver.sh where the other tests have theirs.
+
+The address contains /tmp, which the sandbox of a build does not allow. This changes only a
+file of the tests, so it can go when upstream uses the variable here too.
+
+--- a/test/data/valid-config-files-system/tmp-session-like-system.conf.in
++++ b/test/data/valid-config-files-system/tmp-session-like-system.conf.in
+@@ -12,7 +12,7 @@
+        the behavior of child processes. -->
+   <keep_umask/>
+ 
+-  <listen>unix:tmpdir=/tmp</listen>
++  <listen>@TEST_LISTEN@</listen>
+ 
+   <servicedir>@DBUS_TEST_DATA@/valid-service-files</servicedir>
+ 

@@ -10,6 +10,17 @@ tools/dbus-run-session --dbus-daemon="$PWD/bus/dbus-daemon" --config-file="$PWD/
   /org/freedesktop/DBus org.freedesktop.DBus.ListNames
 `;
 
+// For the package, and for the build that only runs tests.
+const options = [
+  "-Dx11_autolaunch=disabled",
+  "-Ddoxygen_docs=disabled",
+  "-Dducktype_docs=disabled",
+  "-Dqt_help=disabled",
+  "-Dxml_docs=disabled",
+  // These tests need GLib.
+  "-Dmodular_tests=disabled",
+];
+
 export const dbus: PackageRecipe = {
   name: "dbus",
   version: "1.16.6",
@@ -19,7 +30,7 @@ export const dbus: PackageRecipe = {
     sha256: "b22886548ec21a2a8347b47f32f0b97ec911c4cac86c421dc1e9ac52ed4d354a",
     directory: "dbus-1.16.6",
   },
-  patches: ["relocatable.patch"],
+  patches: ["relocatable.patch", "test-socket.patch"],
   licenses: [
     "COPYING",
     "LICENSES/AFL-2.1.txt",
@@ -45,9 +56,10 @@ export const dbus: PackageRecipe = {
   headers: ["dbus-1.0"],
   pkgConfig: ["dbus-1.pc"],
   localSockets: true,
-  async build({ source, meson, run }) {
+  async build({ source, jobs, meson, run }) {
     await meson({
       configure: [
+        ...options,
         // The library contains paths below these: the ID of the machine, and the socket of
         // the system bus. That is /var/run/dbus/system_bus_socket, as the specification says.
         "--sysconfdir=/etc",
@@ -56,17 +68,26 @@ export const dbus: PackageRecipe = {
         "-Dsession_socket_dir=/tmp",
         // Without an address, the library asks launchd for the session bus.
         "-Dlaunchd=enabled",
-        "-Dx11_autolaunch=disabled",
-        "-Ddoxygen_docs=disabled",
-        "-Dducktype_docs=disabled",
-        "-Dqt_help=disabled",
-        "-Dxml_docs=disabled",
-        // These tests need GLib.
-        "-Dmodular_tests=disabled",
       ],
       // The rest belongs to the daemon, and has files for /etc and /Library.
       install: ["--tags=runtime,devel"],
     });
     await run(["/bin/sh", "-ec", exchange], join(dirname(source), "objects"));
+
+    // Most tests need functions that make the library insecure, so they get their own build.
+    // Their bus must not ask launchd for its socket, because launchd does not start it.
+    const objects = join(dirname(source), "tests");
+    await run([
+      "meson.py",
+      "setup",
+      "--buildtype=release",
+      "--wrap-mode=nodownload",
+      ...options,
+      "-Dlaunchd=disabled",
+      "-Dintrusive_tests=true",
+      objects,
+    ]);
+    await run(["meson.py", "compile", "-C", objects, `-j${jobs}`]);
+    await run(["meson.py", "test", "-C", objects, "--print-errorlogs", `--num-processes=${jobs}`]);
   },
 };

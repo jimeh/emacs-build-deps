@@ -14,7 +14,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 platform="macos-$(uname -m)"
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# The path of a socket can have at most 104 bytes, and the address of a bus cannot have all
+# characters. So the sockets are not in the temporary directory of the user.
+sockets="$(mktemp -d /tmp/ebd-XXXXXX)"
+trap 'rm -rf "$work" "$sockets"' EXIT
 # The dynamic linker prints real paths, and /var is a link.
 work="$(cd "$work" && pwd -P)"
 prefix="$work/prefix"
@@ -158,7 +161,7 @@ run closure
 
 # The bus that the program starts listens here. The second and the third run ask this
 # launchctl for the path, as they would ask the one of macOS for the bus of Homebrew.
-socket="$work/tmp/bus"
+socket="$sockets/bus"
 mkdir "$work/launchd"
 cat >"$work/launchd/launchctl" <<END
 #!/bin/sh

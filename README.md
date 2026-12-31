@@ -108,6 +108,13 @@ starts:
 export DBUS_SESSION_BUS_ADDRESS=launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET
 ```
 
+An Emacs that starts from the Finder or the Dock does not see the variables of a shell. For that one, run
+this before it starts, once after each login:
+
+```bash
+launchctl setenv DBUS_SESSION_BUS_ADDRESS launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET
+```
+
 [docs/design.md](docs/design.md#tls-and-d-bus-libraries) has the details.
 
 ### libgccjit

@@ -48,6 +48,9 @@ export function buildContext(
         ...configure,
         objects,
       ]);
+      // Meson accepts a package without tests.
+      const tests: unknown[] = await Bun.file(join(objects, "meson-info/intro-tests.json")).json();
+      if (tests.length === 0) throw new Error("the Meson build has no tests");
       await meson("compile", `-j${jobs}`);
       await meson("test", "--print-errorlogs", `--num-processes=${jobs}`);
       await meson("install", "--no-rebuild", ...install);
