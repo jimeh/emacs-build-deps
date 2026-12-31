@@ -1,0 +1,167 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { attempt } from "../run.ts";
+import { targetFlags, type Toolchain } from "./toolchain.ts";
+
+export interface SystemImport {
+  /** The name in the symbol table, such as _opendir$INODE64. */
+  symbol: string;
+  library: string;
+}
+
+// Together these declare what C libraries usually import from the system.
+const commonHeaders = [
+  "aio.h",
+  "arpa/inet.h",
+  "assert.h",
+  "copyfile.h",
+  "crt_externs.h",
+  "ctype.h",
+  "dirent.h",
+  "dispatch/dispatch.h",
+  "dlfcn.h",
+  "err.h",
+  "errno.h",
+  "execinfo.h",
+  "fcntl.h",
+  "fenv.h",
+  "fnmatch.h",
+  "ftw.h",
+  "getopt.h",
+  "glob.h",
+  "grp.h",
+  "inttypes.h",
+  "langinfo.h",
+  "libgen.h",
+  "libkern/OSAtomic.h",
+  "libproc.h",
+  "locale.h",
+  "mach-o/dyld.h",
+  "mach/mach.h",
+  "mach/mach_time.h",
+  "malloc/malloc.h",
+  "math.h",
+  "net/if.h",
+  "netdb.h",
+  "netinet/in.h",
+  "netinet/tcp.h",
+  "os/lock.h",
+  "poll.h",
+  "pthread.h",
+  "pwd.h",
+  "regex.h",
+  "sched.h",
+  "search.h",
+  "semaphore.h",
+  "setjmp.h",
+  "signal.h",
+  "spawn.h",
+  "stdio.h",
+  "stdlib.h",
+  "string.h",
+  "strings.h",
+  "sys/attr.h",
+  "sys/clonefile.h",
+  "sys/event.h",
+  "sys/file.h",
+  "sys/ioctl.h",
+  "sys/mman.h",
+  "sys/mount.h",
+  "sys/param.h",
+  "sys/random.h",
+  "sys/resource.h",
+  "sys/select.h",
+  "sys/socket.h",
+  "sys/stat.h",
+  "sys/statvfs.h",
+  "sys/sysctl.h",
+  "sys/time.h",
+  "sys/times.h",
+  "sys/uio.h",
+  "sys/un.h",
+  "sys/utsname.h",
+  "sys/wait.h",
+  "sys/xattr.h",
+  "syslog.h",
+  "termios.h",
+  "time.h",
+  "unistd.h",
+  "utime.h",
+  "uuid/uuid.h",
+  "wchar.h",
+  "wctype.h",
+  "xlocale.h",
+];
+
+// The compiler and the linker add these by themselves, so no header declares
+// them. macOS has had all of them since long before 12.0.
+const toolchainSymbols = new Set([
+  "___bzero",
+  "___memcpy_chk",
+  "___stack_chk_fail",
+  "___stack_chk_guard",
+  "dyld_stub_binder",
+]);
+
+/**
+ * Finds imports that the oldest supported system may not have.
+ *
+ * The compiler warns about such functions only where the SDK declares them, so
+ * code with its own declaration, or a check of a configure script, gets past it.
+ * This asks the compiler again about each symbol that the library really imports.
+ */
+export async function checkAvailability(
+  toolchain: Toolchain,
+  arch: string,
+  deploymentTarget: string,
+  imports: readonly SystemImport[],
+  /** Headers of the system libraries that the recipe declares. */
+  libraryHeaders: readonly string[],
+  temporaryDirectory: string,
+): Promise<string[]> {
+  const headers = [...commonHeaders, ...libraryHeaders];
+  const checked = imports.filter(({ symbol }) => !toolchainSymbols.has(symbol));
+  const lines = [
+    ...headers.map((header) => `#include <${header}>`),
+    ...checked.map(({ symbol }, i) => {
+      const name = symbol.replace(/^_/, "").replace(/\$.*$/, "");
+      return `void *import${i}(void) { return (void *)&(${name}); }`;
+    }),
+  ];
+  const directory = await mkdtemp(join(temporaryDirectory, "availability-"));
+  const file = join(directory, "imports.c");
+  await Bun.write(file, `${lines.join("\n")}\n`);
+  const { code, stderr } = await attempt(
+    [
+      toolchain.cc,
+      ...targetFlags(toolchain, arch, deploymentTarget),
+      "-fsyntax-only",
+      "-ferror-limit=0",
+      "-Wno-everything",
+      "-Werror=unguarded-availability",
+      "-Werror=unguarded-availability-new",
+      file,
+    ],
+    { env: toolchain.env },
+  );
+  await rm(directory, { recursive: true });
+  if (code === 0) return [];
+
+  const problems: string[] = [];
+  for (const line of stderr.split("\n")) {
+    const [, number, message] = /imports\.c:(\d+):\d+: (?:fatal )?error: (.*)$/.exec(line) ?? [];
+    if (!number || !message) continue;
+    const found = checked[Number(number) - 1 - headers.length];
+    if (!found) throw new Error(`the check of system symbols failed: ${line}`);
+    const { symbol, library } = found;
+    problems.push(
+      /undeclared/.test(message)
+        ? `no header of the check declares ${symbol} from ${library}`
+        : `${symbol} from ${library}: ${message}`,
+    );
+  }
+  if (problems.length === 0) {
+    throw new Error(`the check of system symbols failed:\n${stderr}`);
+  }
+  return problems;
+}

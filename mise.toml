@@ -1,0 +1,85 @@
+[settings]
+lockfile = true
+# As in bunfig.toml and .github/dependabot.yml.
+minimum_release_age = "7d"
+
+[settings.task]
+run_auto_install = true
+
+[tools]
+bun = "1"
+"github:jdx/arbitre" = "3"
+lefthook = "2"
+pinact = "5"
+shellcheck = "0"
+shfmt = "3"
+zizmor = "1"
+
+[tasks.setup]
+description = "Install the tools, the packages, and the Git hooks"
+run = ["mise install", "bun install --frozen-lockfile", "lefthook install"]
+
+[tasks.install]
+description = "Install the packages in bun.lock"
+hide = true
+run = "bun install --frozen-lockfile --silent"
+
+[tasks.build]
+description = "Build packages for this machine, or all without names"
+depends = ["install"]
+run = "bun src/cli.ts build"
+
+[tasks.test]
+description = "Test the archives of the last build as a user would"
+run = "test/consumer/test.sh .build/out/macos-$(uname -m)"
+
+[tasks."test:unit"]
+description = "Run the unit tests"
+depends = ["install"]
+run = "bun test ./test"
+
+[tasks.assemble]
+description = "Merge the builds of all platforms into dist"
+depends = ["install"]
+run = "bun src/cli.ts assemble"
+
+[tasks.publish]
+description = "Print what the release workflow would publish from dist"
+depends = ["install"]
+run = "bun src/cli.ts publish"
+
+[tasks.typecheck]
+description = "Check the types"
+depends = ["install"]
+run = "bun run tsc"
+
+[tasks.lint]
+description = "Run all linters"
+depends = ["lint:*"]
+
+[tasks."lint:ts"]
+description = "Lint TypeScript"
+depends = ["install"]
+run = "bun run oxlint --deny-warnings"
+
+[tasks."lint:shell"]
+description = "Lint shell scripts"
+run = "shfmt --find=0 test | xargs -0 shellcheck"
+
+[tasks."lint:workflows"]
+description = "Check GitHub Actions: syntax, security, and pinned actions"
+run = ["arbitre", "zizmor --offline .github", "pinact run --check"]
+
+[tasks.format]
+description = "Format all files"
+depends = ["install"]
+run = ["shfmt --write test", "bun run oxfmt"]
+
+[tasks."format:check"]
+description = "Check the format of all files"
+depends = ["install"]
+run = ["shfmt --diff test", "bun run oxfmt --check"]
+
+[tasks.check]
+description = "Run all linters, format checks, type checks, and unit tests"
+depends = ["lint", "format:check", "typecheck", "test:unit"]
