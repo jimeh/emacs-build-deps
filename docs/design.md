@@ -312,7 +312,8 @@ such as those of `zip -X`, and then the signature of the application is not vali
 - A thread-local variable, from `gcc_jit_lvalue_set_tls_model`, makes GCC 16.2 crash, and the
   whole program with it. This is a defect of GCC: libgccjit does not declare a function that
   GCC needs for them on macOS. To avoid it, call `gcc_jit_context_get_builtin_function` with
-  `__builtin___emutls_get_address` before the context is compiled.
+  `__builtin___emutls_get_address` before the context is compiled. If the variable is
+  exported, also give it an initial value, even if that is zero.
 - Compiled libraries have no usable debug information. `GCC_JIT_BOOL_OPTION_DEBUGINFO` works,
   but the information stays in a temporary object file, which GCC deletes. The driver option
   `-g` fails with `ld: unknown options: -idsym -dsym`, because the package does not have the
