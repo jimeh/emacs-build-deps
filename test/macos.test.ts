@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, readlink, realpath, rm, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { checkFiles, collectFiles, relocatePkgConfig } from "../src/build/files.ts";
@@ -7,7 +7,7 @@ import { hostPlatform, unpackTools } from "../src/build/build.ts";
 import { inspectArchive } from "../src/build/macos/archives.ts";
 import { checkAvailability } from "../src/build/macos/availability.ts";
 import { inspectLibraries, type LibraryReport, relocate } from "../src/build/macos/libraries.ts";
-import { sandbox } from "../src/build/macos/sandbox.ts";
+import { sandbox, withShortPath } from "../src/build/macos/sandbox.ts";
 import {
   describeToolchain,
   findToolchain,
@@ -155,6 +155,23 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
       expect(await check("/usr/lib/libiconv.2.dylib")).toEqual([
         "no header of the check declares ___bzero from /usr/lib/libiconv.2.dylib",
       ]);
+    });
+
+    test("accepts the class of constant strings only from CoreFoundation", async () => {
+      const coreFoundation =
+        "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation";
+      const constantString = "___CFConstantStringClassReference";
+      const check = (symbol: string, library: string) =>
+        checkAvailability(toolchain, arch, target, [{ symbol, library }], [], work);
+      expect(await check(constantString, coreFoundation)).toEqual([]);
+      for (const [symbol, library] of [
+        [constantString, "/usr/lib/libSystem.B.dylib"],
+        ["___bzero", coreFoundation],
+      ] as const) {
+        expect(await check(symbol, library)).toEqual([
+          `no header of the check declares ${symbol} from ${library}`,
+        ]);
+      }
     });
 
     test("compares C++ functions with a list, and reports all that are missing", async () => {
@@ -566,6 +583,83 @@ Cflags: -I\${includedir} -isystem /usr/include
       expect((await attempt(["/bin/sh", "-c", fetch])).code).toBe(0);
       expect(await run(fetch)).not.toBe(0);
       await server.stop();
+    });
+
+    test("allows only sockets of this Mac and below the work directory, if a package asks", async () => {
+      const outside = join(await realpath(await temporaryDirectory()), "socket");
+      const server = Bun.listen({ unix: outside, socket: { data() {} } });
+      // The last address is reserved for documentation, so it needs no network. EPERM is
+      // the answer of the sandbox, and not that of a network or a server that is not there.
+      const script = `
+import errno, json, socket, sys
+results = {}
+def attempt(name, action):
+    try:
+        action()
+        results[name] = "ok"
+    except OSError as error:
+        results[name] = errno.errorcode.get(error.errno, str(error))
+def exchange(family, address):
+    with socket.socket(family) as server, socket.socket(family) as client:
+        server.bind(address)
+        server.listen()
+        client.connect(server.getsockname())
+def connect(family, address):
+    with socket.socket(family) as client:
+        client.settimeout(5)
+        client.connect(address)
+def send(address):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+        client.sendto(b"x", address)
+attempt("loopback", lambda: exchange(socket.AF_INET, ("127.0.0.1", 0)))
+attempt("inside", lambda: exchange(socket.AF_UNIX, "socket"))
+attempt("outside", lambda: connect(socket.AF_UNIX, sys.argv[1]))
+attempt("other computer, TCP", lambda: connect(socket.AF_INET, ("192.0.2.1", 443)))
+attempt("other computer, UDP", lambda: send(("192.0.2.1", 53)))
+print(json.dumps(results))
+`;
+      const probe = async (options?: { localSockets: boolean }): Promise<unknown> => {
+        const isolation = await sandbox(work, toolchain.developerDirectory, options);
+        const env = { ...toolchain.env, HOME: work };
+        await rm(join(work, "socket"), { force: true });
+        return JSON.parse(
+          await capture([...isolation, "python3", "-c", script, outside], { cwd: work, env }),
+        );
+      };
+      const denied = {
+        outside: "EPERM",
+        "other computer, TCP": "EPERM",
+        "other computer, UDP": "EPERM",
+      };
+      try {
+        expect(await probe({ localSockets: true })).toEqual({
+          loopback: "ok",
+          inside: "ok",
+          ...denied,
+        });
+        expect(await probe()).toEqual({ loopback: "EPERM", inside: "EPERM", ...denied });
+      } finally {
+        server.stop();
+      }
+    });
+
+    test("gives a directory a short path, and removes that after a failure", async () => {
+      const directory = join(work, "a".repeat(100));
+      await mkdir(directory);
+      const isolation = await sandbox(work, toolchain.developerDirectory);
+      let link = "";
+      const use = withShortPath(directory, async (path) => {
+        link = path;
+        // Leaves 60 of the 104 bytes to the tests of a package.
+        expect(link.length).toBeLessThan(44);
+        await capture([...isolation, "/usr/bin/touch", join(link, "file")]);
+        expect(await Bun.file(join(directory, "file")).exists()).toBe(true);
+        throw new Error("the build failed");
+      });
+      await expect(use).rejects.toThrow("the build failed");
+      await expect(readlink(link)).rejects.toThrow("ENOENT");
+      // Only the link is gone.
+      expect(await Bun.file(join(directory, "file")).exists()).toBe(true);
     });
 
     test("denies files of the user, and writes outside of the work directory", async () => {

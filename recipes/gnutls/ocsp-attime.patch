@@ -1,0 +1,18 @@
+This test runs an OCSP server from the past with `openssl ocsp -attime`. The openssl of macOS
+is LibreSSL, which does not know the option, so the server never starts. The test already
+skips itself without openssl, and now does so with this one too.
+This is needed until macOS has another openssl, or the script of upstream checks this.
+
+--- a/tests/ocsp-tests/ocsp-tls-connection.sh
++++ b/tests/ocsp-tests/ocsp-tls-connection.sh
+@@ -71,6 +71,10 @@
+     echo "You need openssl to run this test."
+     exit 77
+ fi
++if ! "$OPENSSL" ocsp -help 2>&1 | grep -q -e -attime; then
++    echo "You need an openssl whose OCSP server can use another time."
++    exit 77
++fi
+ 
+ CERTDATE="2016-04-28 00:00:00"
+ TESTDATE="2016-04-29 00:00:00"

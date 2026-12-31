@@ -5,7 +5,7 @@ export const platforms = ["macos-arm64", "macos-x86_64"] as const;
 export type Platform = (typeof platforms)[number];
 
 /** The programs that src/build/macos/tools.ts can download for a build. */
-export type ToolName = "cmake" | "nasm";
+export type ToolName = "cmake" | "meson" | "nasm" | "ninja";
 
 export interface Library {
   /** The file name that programs load, such as libz.1.dylib. */
@@ -58,6 +58,11 @@ export interface Recipe<Id extends string = string> {
    * build dependency.
    */
   supportArchives?: readonly string[];
+  /**
+   * The tests of the package need sockets. Then its whole build can use sockets on the
+   * addresses of this Mac and in its work directory. Every other build has no network.
+   */
+  localSockets?: true;
   build: (context: BuildContext) => Promise<void>;
 }
 
@@ -81,6 +86,8 @@ export interface BuildContext {
     configure: readonly string[];
     /** The target of `make` that runs the tests. */
     check: string;
+    /** Arguments of `make install`, such as other values for its variables. */
+    install?: readonly string[];
   }) => Promise<void>;
   /** Runs `cmake`, the build, the tests of the package, and the installation. */
   cmake: (options: {
@@ -88,6 +95,13 @@ export interface BuildContext {
     configure: readonly string[];
     /** Where CMakeLists.txt is, if not at the top of the source. */
     directory?: string;
+  }) => Promise<void>;
+  /** Runs `meson setup`, the build, the tests of the package, and the installation. */
+  meson: (options: {
+    /** Arguments of `meson setup` besides the prefix and the kind of build. */
+    configure: readonly string[];
+    /** Arguments of `meson install`. */
+    install?: readonly string[];
   }) => Promise<void>;
 }
 

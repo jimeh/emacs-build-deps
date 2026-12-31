@@ -1,0 +1,17 @@
+Does not add -ggdb3 to the flags of the compiler. With debug information, the linker writes
+the paths of all object files into the symbol table of the libraries, and these lead to the
+directory of the build.
+
+This is needed until Nettle leaves this flag to the one who builds it.
+
+--- a/configure
++++ b/configure
+@@ -8438,7 +8438,7 @@
+ 
+ # Set these flags *last*, or else the test programs won't compile
+ if test x$GCC = xyes ; then
+-  CFLAGS="$CFLAGS -ggdb3 -Wall -W -Wno-sign-compare \
++  CFLAGS="$CFLAGS -Wall -W -Wno-sign-compare \
+   -Wmissing-prototypes -Wmissing-declarations -Wstrict-prototypes \
+   -Wpointer-arith -Wbad-function-cast -Wnested-externs"
+ 

@@ -1,0 +1,81 @@
+Lets the tests run in the sandbox of the build, which cannot run setgid programs, and has only
+one temporary directory. This only changes programs and scripts of the tests.
+
+- Three tests start a setgid copy of a program, to see that a program with more rights than its
+  user ignores the environment and the configuration of the user. The copy now only sees another
+  effective group, as if it had that bit. All that the tests compare stays the same.
+- `mktemp -t` of macOS prefers the temporary directory of the user to TMPDIR.
+
+This is needed for as long as the build has this sandbox.
+
+--- a/common/frob-getauxval.c
++++ b/common/frob-getauxval.c
+@@ -34,6 +34,7 @@
+ 
+ #include "config.h"
+ #include "compat.h"
++#include "frob-setgid.h"
+ 
+ #include <assert.h>
+ #include <stdio.h>
+--- a/common/frob-getenv.c
++++ b/common/frob-getenv.c
+@@ -34,6 +34,7 @@
+ 
+ #include "config.h"
+ #include "compat.h"
++#include "frob-setgid.h"
+ 
+ #include <assert.h>
+ #include <stdio.h>
+--- /dev/null
++++ b/common/frob-setgid.h
+@@ -0,0 +1,16 @@
++/*
++ * The sandbox of the build cannot run setgid programs. So a copy from
++ * p11_test_copy_setgid does not have that bit, and sees the effective group
++ * that it would have with it.
++ */
++
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++gid_t
++getegid (void)
++{
++	bool is_copy = strncmp (getprogname (), "test-setgid.", 12) == 0;
++	return is_copy ? getgid () + 1 : getgid ();
++}
+--- a/common/test.c
++++ b/common/test.c
+@@ -616,7 +616,7 @@
+ 	copy_file (input, fd);
+ 	if (fchown (fd, getuid (), group) < 0)
+ 		assert_not_reached ();
+-	if (fchmod (fd, 02750) < 0)
++	if (fchmod (fd, 0750) < 0)
+ 		assert_not_reached ();
+ 	if (close (fd) < 0)
+ 		assert_not_reached ();
+--- a/p11-kit/frob-setuid.c
++++ b/p11-kit/frob-setuid.c
+@@ -40,6 +40,7 @@
+ #include <string.h>
+ 
+ #include "compat.h"
++#include "frob-setgid.h"
+ #include "p11-kit.h"
+ 
+ int
+--- a/p11-kit/test-server.sh
++++ b/p11-kit/test-server.sh
+@@ -10,7 +10,7 @@
+ : ${P11_MODULE_PATH="$abs_top_builddir"/.libs}
+ 
+ setup() {
+-	testdir=`mktemp -d -t test-server.XXXXXX`
++	testdir=`mktemp -d "$TMPDIR/test-server.XXXXXX"`
+ 	if test $? -ne 0; then
+ 		echo "cannot create temporary directory" >&2
+ 		exit 77

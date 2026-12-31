@@ -1,0 +1,20 @@
+Since macOS 14.4, iconv replaces characters that an old encoding does not have, and reports
+no error. These tests expect an error, or their own replacement. The conversion to UTF-8 and
+back is not affected. Any other failure still stops the build, and so does one of these tests
+if it passes.
+This is needed until upstream accepts the iconv of macOS, or macOS reports these characters.
+
+--- a/tests/Makefile.in
++++ b/tests/Makefile.in
+@@ -485,7 +485,10 @@
+ 	test-windows-recmutex-type$(EXEEXT) \
+ 	test-windows-timedmutex-type$(EXEEXT) \
+ 	test-windows-timedrecmutex-type$(EXEEXT) test-xalloc-die.sh
+-XFAIL_TESTS =
++XFAIL_TESTS = test-striconveh test-striconveha \
++	test-u8-conv-to-enc test-u8-strconv-to-enc \
++	test-u16-conv-to-enc test-u16-strconv-to-enc \
++	test-u32-conv-to-enc test-u32-strconv-to-enc
+ noinst_PROGRAMS = current-locale$(EXEEXT) test-localcharset$(EXEEXT) \
+ 	$(am__EXEEXT_3)
+ check_PROGRAMS = test-accept$(EXEEXT) test-alignasof$(EXEEXT) \

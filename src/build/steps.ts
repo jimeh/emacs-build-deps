@@ -2,15 +2,17 @@ import { dirname, join } from "node:path";
 import type { BuildContext } from "../recipe.ts";
 
 /** Adds the shared steps for build systems to what a build has. */
-export function buildContext(base: Omit<BuildContext, "configureMake" | "cmake">): BuildContext {
+export function buildContext(
+  base: Omit<BuildContext, "configureMake" | "cmake" | "meson">,
+): BuildContext {
   const { source, prefix, jobs, run } = base;
   return {
     ...base,
-    async configureMake({ configure, check }) {
+    async configureMake({ configure, check, install = [] }) {
       await run(["./configure", `--prefix=${prefix}`, ...configure]);
       await run(["make", `-j${jobs}`]);
       await run(["make", `-j${jobs}`, check]);
-      await run(["make", "install"]);
+      await run(["make", "install", ...install]);
     },
     async cmake({ configure, directory = "." }) {
       const objects = join(dirname(source), "objects");
@@ -30,6 +32,25 @@ export function buildContext(base: Omit<BuildContext, "configureMake" | "cmake">
       await run(["cmake", "--build", objects, "--parallel", `${jobs}`]);
       await run(["ctest", "--output-on-failure", "--no-tests=error"], objects);
       await run(["cmake", "--install", objects]);
+    },
+    async meson({ configure, install = [] }) {
+      const objects = join(dirname(source), "objects");
+      const meson = (command: string, ...args: string[]) =>
+        run(["meson.py", command, "-C", objects, ...args]);
+      await run([
+        "meson.py",
+        "setup",
+        `--prefix=${prefix}`,
+        "--libdir=lib",
+        "--buildtype=release",
+        // Meson would download a dependency that it does not find.
+        "--wrap-mode=nodownload",
+        ...configure,
+        objects,
+      ]);
+      await meson("compile", `-j${jobs}`);
+      await meson("test", "--print-errorlogs", `--num-processes=${jobs}`);
+      await meson("install", "--no-rebuild", ...install);
     },
   };
 }
