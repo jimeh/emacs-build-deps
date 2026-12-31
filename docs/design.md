@@ -75,8 +75,8 @@ A package has three identities.
 
 1. **The release tag**, such as `libpng-1.6.59-r1`. If a release with this tag is
    published, it is used, and never built again. Only the status 404 means that there is
-   no release. After any other failure the build stops, because a guess could build
-   something that is already public.
+   no release. After a temporary error the build asks again a few times. After any other
+   failure it stops, because a guess could build something that is already public.
 2. **The digests of the recipe.** The manifest has two of them:
    - The data digest covers all that the recipe declares, and the content of its patches.
      If it differs from the published one, the build stops and asks for a higher

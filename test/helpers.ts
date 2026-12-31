@@ -174,8 +174,9 @@ export class FakeGitHub implements GitHub {
   /** The names of the methods that changed something, in order. */
   writes: string[] = [];
   lookups: string[] = [];
+  /** Runs before every read of a release or a commit, with the name of the method. */
+  beforeRead: (method: string) => Promise<void> = async () => {};
   #contents = new Map<number, Uint8Array>();
-  #commits = new Map<number, string>();
   #nextId = 1;
 
   /** Adds a release as if an earlier run had published it. */
@@ -187,6 +188,7 @@ export class FakeGitHub implements GitHub {
     const release = {
       id: this.#nextId++,
       tag_name: tag,
+      target_commitish: this.main,
       draft: false,
       immutable: true,
       assets: Object.entries(files).map(([name, content]) =>
@@ -195,7 +197,7 @@ export class FakeGitHub implements GitHub {
       ...changes,
     };
     this.releases.push(release);
-    if (!release.draft) this.tags.set(tag, this.main);
+    if (!release.draft) this.tags.set(tag, release.target_commitish);
     return release;
   }
 
@@ -219,19 +221,23 @@ export class FakeGitHub implements GitHub {
   }
 
   async publishedRelease(tag: string): Promise<Release | undefined> {
+    await this.beforeRead("publishedRelease");
     this.lookups.push(tag);
     return this.releases.find((r) => r.tag_name === tag && !r.draft);
   }
 
   async listReleases(): Promise<Release[]> {
+    await this.beforeRead("listReleases");
     return structuredClone(this.releases);
   }
 
   async release(id: number): Promise<Release> {
+    await this.beforeRead("release");
     return structuredClone(this.#find(id));
   }
 
   async commitOf(ref: string): Promise<string | undefined> {
+    await this.beforeRead("commitOf");
     if (ref === "heads/main") return this.main;
     return this.tags.get(ref.replace(/^tags\//, ""));
   }
@@ -240,40 +246,32 @@ export class FakeGitHub implements GitHub {
     return this.#contents.get(id)!;
   }
 
-  async saveDraft(
-    id: number | undefined,
-    { tag, commit }: { tag: string; commit: string },
-  ): Promise<Release> {
-    this.writes.push(`saveDraft ${tag}`);
-    const release =
-      id === undefined
-        ? this.addRelease(tag, {}, { draft: true, immutable: false })
-        : this.#find(id);
-    this.#commits.set(release.id, commit);
-    return structuredClone(release);
+  async createDraft({ tag, commit }: { tag: string; commit: string }): Promise<Release> {
+    this.writes.push(`createDraft ${tag}`);
+    const changes = { draft: true, immutable: false, target_commitish: commit };
+    return structuredClone(this.addRelease(tag, {}, changes));
   }
 
   async upload({ id }: Release, name: string, file: string): Promise<void> {
     this.writes.push(`upload ${name}`);
-    const { assets } = this.#find(id);
+    const { assets, immutable } = this.#find(id);
+    if (immutable) throw new Error("the release is immutable");
     if (assets.some((asset) => asset.name === name)) {
       throw new Error(`${name} already exists`);
     }
     assets.push(this.#asset(name, await Bun.file(file).bytes()));
   }
 
-  async deleteAsset({ id, name }: Asset): Promise<void> {
-    this.writes.push(`deleteAsset ${name}`);
-    for (const release of this.releases) {
-      release.assets = release.assets.filter((asset) => asset.id !== id);
-    }
-  }
-
   async publish(id: number): Promise<void> {
     const release = this.#find(id);
     this.writes.push(`publish ${release.tag_name}`);
+    const other = this.releases.find((r) => r.tag_name === release.tag_name && !r.draft);
+    if (other && other !== release) throw new Error(`${release.tag_name} is published already`);
     release.draft = false;
     release.immutable = this.immutableReleases;
-    this.tags.set(release.tag_name, this.#commits.get(id)!);
+    // GitHub keeps a tag that is already there.
+    if (!this.tags.has(release.tag_name)) {
+      this.tags.set(release.tag_name, release.target_commitish);
+    }
   }
 }
