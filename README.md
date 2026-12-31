@@ -60,3 +60,9 @@ because of its rate limit. `BUILD_JOBS` limits the processors.
 
 - [docs/design.md](docs/design.md) explains how this works, and how to add a package.
 - [docs/releasing.md](docs/releasing.md) explains how to publish.
+
+## License
+
+The recipes and the code of this repository have the [MIT license](LICENSE). Each package
+keeps the license of its own project. Its archive has the text in
+`share/licenses/<name>/`.
