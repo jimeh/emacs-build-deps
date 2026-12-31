@@ -25,11 +25,14 @@ export async function loadOnce(
   return file;
 }
 
-export function sourceFileName(source: Recipe["source"]): string {
+/** A file that everyone gets with the same content. */
+export type Download = Pick<Recipe["source"], "url" | "sha256">;
+
+export function sourceFileName(source: Download): string {
   return basename(new URL(source.url).pathname);
 }
 
-export async function fetchSource(source: Recipe["source"], cache: string): Promise<string> {
+export async function fetchSource(source: Download, cache: string): Promise<string> {
   const file = join(cache, source.sha256, sourceFileName(source));
   return loadOnce(file, source.sha256, async () => {
     console.log(`downloading ${source.url}`);

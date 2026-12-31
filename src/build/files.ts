@@ -97,11 +97,19 @@ export async function relocatePkgConfig(
     if (await isLink(file)) continue;
     const text = await Bun.file(file).text();
     const line = `prefix=${builtPrefix}\n`;
-    if (!text.startsWith(line)) {
+    const [introduction] = /^(?:(?:#.*)?\n)*/.exec(text)!;
+    if (!text.startsWith(line, introduction.length)) {
       throw new Error(`${name} does not begin with ${line.trim()}`);
     }
     // Any other absolute path stays, and checkFiles rejects it.
-    await Bun.write(file, `prefix=\${pcfiledir}/../..\n${text.slice(line.length)}`);
+    const rest = text
+      .slice(introduction.length + line.length)
+      .replace(absolutePath, (match, path: string) =>
+        path === builtPrefix || path.startsWith(`${builtPrefix}/`)
+          ? `${match.slice(0, -path.length)}\${prefix}${path.slice(builtPrefix.length)}`
+          : match,
+      );
+    await Bun.write(file, `${introduction}prefix=\${pcfiledir}/../..\n${rest}`);
   }
 }
 

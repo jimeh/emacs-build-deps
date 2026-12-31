@@ -114,6 +114,8 @@ const toolchainSymbols = new Set([
   "___stack_chk_guard",
   "___strcat_chk",
   "___strcpy_chk",
+  "___strlcat_chk",
+  "___strlcpy_chk",
   "___strncat_chk",
   "___strncpy_chk",
   "___vsnprintf_chk",

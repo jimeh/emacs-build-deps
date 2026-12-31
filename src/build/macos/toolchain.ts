@@ -1,8 +1,9 @@
 import { realpath } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { BuildEnvironment } from "../../manifest.ts";
-import type { Recipe } from "../../recipe.ts";
+import type { Platform, Recipe } from "../../recipe.ts";
 import { capture } from "../run.ts";
+import { describeTool, downloadedTools } from "./tools.ts";
 
 const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -50,6 +51,7 @@ export async function findToolchain(): Promise<Toolchain> {
 export async function describeToolchain(
   { cc, env }: Toolchain,
   recipe: Recipe,
+  platform: Platform,
 ): Promise<BuildEnvironment> {
   const firstLine = async (...argv: string[]) => (await capture(argv, { env })).split("\n")[0]!;
   const hostTools: Record<string, string> = {};
@@ -57,6 +59,9 @@ export async function describeToolchain(
     const program = Bun.which(tool, { PATH: env.PATH });
     if (!program) throw new Error(`the system has no ${tool}`);
     hostTools[tool] = await firstLine(program, "--version");
+  }
+  for (const [name, tool] of Object.entries(downloadedTools(recipe, platform))) {
+    hostTools[name] = describeTool(tool);
   }
   const xcode = await capture(["/usr/bin/xcodebuild", "-version"], { env });
   return {
