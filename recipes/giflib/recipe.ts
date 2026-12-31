@@ -10,7 +10,8 @@ export const giflib: PackageRecipe = {
     directory: "giflib-6.1.3",
   },
   patches: ["darwin-ldflags.patch", "bsd-head.patch", "tests-tmpdir.patch"],
-  licenses: ["COPYING"],
+  // COPYING does not name the owners of the copyright, but these do.
+  licenses: ["COPYING", "dgif_lib.c", "gif_err.c", "openbsd-reallocarray.c"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   buildDependencies: [],
@@ -24,7 +25,12 @@ export const giflib: PackageRecipe = {
     // giflib, which use the static one.
     const make = ["make", `PREFIX=${prefix}`, "LIBUTILSO="];
     await run([...make, `-j${jobs}`]);
-    await run([...make, "check"]);
+    // `make check` also succeeds if a test stops before it prints a result.
+    const check = `
+      make --quiet -C tests tapstream >results || { cat results; exit 1; }
+      cat results
+      test "$(grep -c '^ok ' results)" -eq 51 && ! grep '^not ok ' results`;
+    await run(["/bin/sh", "-c", check]);
     await run([...make, "install"]);
   },
 };

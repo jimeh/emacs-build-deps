@@ -39,7 +39,7 @@ function treeSitterRecipe({ version, revision, sha256 }: Pin): PackageRecipe {
 }
 
 export const treeSitter: readonly PackageRecipe[] = [
-  // Emacs 29 and 30 use functions that 0.26 removed.
+  // Emacs 29 and 30 use a function that 0.26 removed.
   {
     version: "0.25.10",
     revision: 1,

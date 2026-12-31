@@ -8,7 +8,8 @@ int main(void) {
   const double want = 2.0425;
 
   double got = cmsCIE2000DeltaE(&first, &second, 1, 1, 1);
-  if (fabs(got - want) > 0.00005) {
+  /* This is also wrong if the result is not a number. */
+  if (!(fabs(got - want) <= 0.00005)) {
     fprintf(stderr, "the difference of the colours is %f, not %f\n", got, want);
     return 1;
   }

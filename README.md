@@ -55,8 +55,9 @@ combining releases.
 
 ### Tree-sitter
 
-There are two versions, because no single one works with every Emacs. Use only one of them in a
-prefix, because their files have the same names.
+Emacs 29 and 30 use a function that Tree-sitter 0.26 removed, so there are two versions. Emacs 31
+and later also accept 0.25, but 0.27 is the newer one. Use only one of them in a prefix, because
+their files have the same names.
 
 | Emacs        | Package            |
 | ------------ | ------------------ |
@@ -65,8 +66,8 @@ prefix, because their files have the same names.
 
 ### Build Emacs with the archives
 
-The `configure` script of Emacs finds most packages with `pkg-config`, but not JPEG, TIFF, GIF, and
-SQLite. For these, it also needs the prefix in `CPPFLAGS` and `LDFLAGS`:
+The `configure` script of Emacs finds some packages with `pkg-config`, but not libgccjit, GMP, zlib,
+JPEG, TIFF, GIF, and SQLite. For these, it also needs the prefix in `CPPFLAGS` and `LDFLAGS`:
 
 ```bash
 ./configure PKG_CONFIG_PATH=/path/to/prefix/lib/pkgconfig \
@@ -74,8 +75,8 @@ SQLite. For these, it also needs the prefix in `CPPFLAGS` and `LDFLAGS`:
   LDFLAGS="-L/path/to/prefix/lib -Wl,-rpath,/path/to/prefix/lib"
 ```
 
-Without them it does not find the first three, and it can take the SQLite of the macOS SDK, which
-cannot load extensions.
+Without them it does not find most of these, and it can take the zlib and the SQLite of the macOS
+SDK. That SQLite cannot load extensions.
 [docs/design.md](docs/design.md#image-and-data-libraries) lists the features that the packages do
 not have.
 

@@ -53,11 +53,12 @@ that package a build dependency.
 
 A program can need an older version of a library, while others need a newer one that is not
 compatible. Then the recipe file exports a list with one recipe for each version. Today only
-Tree-sitter has two: Emacs 29 and 30 use functions that 0.26 removed, and Emacs 31 and later
-use 0.27.
+Tree-sitter has two. Emacs 29 and 30 use a function that 0.26 removed, so they need 0.25. Emacs 31
+and later also accept 0.25, but 0.27 is the newer one, and the one to keep up to date for them.
 
 - Every version has its own revision, release, and entry in the store. An update of one of them
-  does not build or publish the other one again.
+  does not build or publish the other one again if that is published. Before that, both are built
+  again, because the build key covers the whole directory of the recipe.
 - `mise run build <name>` builds all versions of the package.
 - No package can depend on a package with several versions, because the recipe could not say
   which one it needs. The first package that has to do this must decide how to choose.

@@ -123,7 +123,7 @@ test("one version of a package can be published while another one is new", async
     "a-1.0-r1/a-1.0-r1-macos-x86_64.tar.xz",
     "a-1.0-r1/manifest.json",
     "a-2.0-r1/SHA256SUMS",
-    "a-2.0-r1/a-1.0.tar.xz",
+    "a-2.0-r1/a-2.0.tar.xz",
     "a-2.0-r1/a-2.0-r1-macos-arm64.tar.xz",
     "a-2.0-r1/a-2.0-r1-macos-x86_64.tar.xz",
     "a-2.0-r1/manifest.json",

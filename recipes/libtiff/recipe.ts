@@ -10,7 +10,16 @@ export const libtiff: PackageRecipe = {
     directory: "tiff-4.7.2",
   },
   patches: [],
-  licenses: ["LICENSE.md"],
+  // The others name more owners of the copyright, and some have their own terms.
+  licenses: [
+    "LICENSE.md",
+    "libtiff/tif_fax3.h",
+    "libtiff/tif_hash_set.c",
+    "libtiff/tif_luv.c",
+    "libtiff/tif_lzw.c",
+    "libtiff/tif_ojpeg.c",
+    "libtiff/tif_pixarlog.c",
+  ],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   buildDependencies: [],

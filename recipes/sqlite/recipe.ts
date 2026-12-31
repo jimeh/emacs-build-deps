@@ -59,8 +59,9 @@ export const sqlite: PackageRecipe = {
     await run(["make", `-j${jobs}`]);
     await run(["make", "install"]);
 
-    // The archive has no tests. The program finds the library in its current directory.
-    const check = 'found="$(../bin/sqlite3 :memory: "$1")"; echo "$found"; test "$found" = "$2"';
-    await run(["/bin/sh", "-c", check, "sh", statements, expected], join(prefix, "lib"));
+    // The archive has no tests.
+    const check = 'found="$("$1" :memory: "$2")" || exit 1; echo "$found"; test "$found" = "$3"';
+    const program = join(prefix, "bin/sqlite3");
+    await run(["/bin/sh", "-c", check, "sh", program, statements, expected]);
   },
 };

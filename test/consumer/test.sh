@@ -113,7 +113,7 @@ run tiff "$here/fixture.tiff"
 for library in libtiff.6 libjpeg.62 libz.1; do
   loaded tiff "$library.dylib"
 done
-run webp "$here/fixture.webp"
+run webp "$here/fixture.webp" "$here/fixture-lossy.webp"
 for library in libwebpdemux.2 libwebp.7 libsharpyuv.0; do
   loaded webp "$library.dylib"
 done

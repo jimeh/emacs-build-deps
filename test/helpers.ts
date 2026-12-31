@@ -30,14 +30,15 @@ export async function temporaryDirectory(): Promise<string> {
 }
 
 export function makeRecipe(name: string, changes: Partial<Recipe> = {}): Recipe {
+  const { version = "1.0" } = changes;
   return {
     name,
-    version: "1.0",
+    version,
     revision: 1,
     source: {
-      url: `https://example.org/${name}-1.0.tar.xz`,
+      url: `https://example.org/${name}-${version}.tar.xz`,
       sha256: sha256(`source of ${name}`),
-      directory: `${name}-1.0`,
+      directory: `${name}-${version}`,
     },
     patches: [],
     licenses: ["LICENSE"],
@@ -107,7 +108,7 @@ export function makeManifest(
     commit,
     source: {
       url: recipe.source.url,
-      file: `${recipe.name}-1.0.tar.xz`,
+      file: `${recipe.name}-${recipe.version}.tar.xz`,
       sha256: recipe.source.sha256,
     },
     patches: [],
