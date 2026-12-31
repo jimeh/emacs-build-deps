@@ -196,6 +196,16 @@ test("does not publish when main moves during the upload", async () => {
   expect(github.releases).toMatchObject([{ draft: true }]);
 });
 
+test("does not publish when the tag appears at another commit during the upload", async () => {
+  const upload = github.upload.bind(github);
+  github.upload = async (...args) => {
+    await upload(...args);
+    github.tags.set("a-1.0-r1", "c".repeat(40));
+  };
+  await expect(run()).rejects.toThrow(`the tag is at ${"c".repeat(40)}`);
+  expect(github.releases).toMatchObject([{ draft: true }]);
+});
+
 test.each<[string, () => void, string]>([
   [
     "a tag without a release",

@@ -96,7 +96,9 @@ what is published, and publishes the draft that the failed run left if it is com
 works if GitHub already created the tag for that draft.
 
 If a draft is not complete, the workflow does not change it, and makes a new one. So a failed run
-can leave drafts that nobody needs. Only delete them after the release is published.
+can leave drafts that nobody needs. Only delete them after the release is published, on the page
+of the releases, where they have the label "Draft". Do not use `gh release delete <tag>` for this.
+It can delete the published release, because that has the same tag.
 
 You can also start the whole workflow again. If a failed run left a tag, this only works for the
 same commit and with the same archives, so prefer to run only the failed jobs. The files of a run

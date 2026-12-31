@@ -90,9 +90,12 @@ export async function publish(options: {
       fail(
         `has a tag, but no published release${detail}. GitHub does not allow the tag of a deleted immutable release again, so raise the revision`,
       );
-    if (tagCommit && tagCommit !== manifest.commit) {
-      refuseTag(`, and the tag is at ${tagCommit}, not ${manifest.commit}`);
-    }
+    const refuseOtherCommit = (found: string | undefined) => {
+      if (found && found !== manifest.commit) {
+        refuseTag(`, and the tag is at ${found}, not ${manifest.commit}`);
+      }
+    };
+    refuseOtherCommit(tagCommit);
     for (const { dependencies } of Object.values(manifest.platforms)) {
       for (const { tag: dependency, archiveSha256 } of dependencies) {
         const assets = published.get(dependency);
@@ -142,9 +145,13 @@ export async function publish(options: {
     }
     if (problems.length > 0) fail(`has a draft where ${problems.join(", and ")}`);
 
-    // main can have moved during the upload, or since the draft was made.
+    // main can have moved during the upload, or since the draft was made. An
+    // old publish request can have created the tag, which GitHub would keep.
     await checkMain(manifest);
-    if (unpublished) await github.publish(draft.id);
+    if (unpublished) {
+      refuseOtherCommit(await github.commitOf(`tags/${tag}`));
+      await github.publish(draft.id);
+    }
     requireImmutable(await github.release(draft.id));
     await checkTag(manifest);
     published.set(tag, expected);
