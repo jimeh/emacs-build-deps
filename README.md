@@ -13,7 +13,8 @@ the original source, without Homebrew or Nix.
 | [mpfr](https://www.mpfr.org)                        | 4.2.2   | macOS 12 or newer, arm64 and x86_64 |
 | [zlib](https://zlib.net)                            | 1.4     | macOS 12 or newer, arm64 and x86_64 |
 
-There is no release yet.
+The [releases](https://github.com/jimeh/emacs-build-deps/releases) show which of these are
+published.
 
 ## Use the archives
 
