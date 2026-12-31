@@ -170,6 +170,7 @@ test("continues after an upload that was cut off", async () => {
   github.upload = upload;
   await run();
   expect(github.releases).toMatchObject([
+    { tag_name: "a-1.0-r1", draft: true },
     { tag_name: "a-1.0-r1", draft: false },
     { tag_name: "b-1.0-r1", draft: false },
   ]);
@@ -231,14 +232,6 @@ test.each<[string, () => void, string]>([
     `a-1.0-r1 has a tag, but no published release, and the tag is at ${"c".repeat(40)}`,
   ],
   [
-    "two drafts",
-    () => {
-      github.addRelease("a-1.0-r1", {}, { draft: true });
-      github.addRelease("a-1.0-r1", {}, { draft: true });
-    },
-    "a-1.0-r1 has more than one draft",
-  ],
-  [
     "a release with other files",
     () => github.addRelease("a-1.0-r1", { ...filesOf("a"), SHA256SUMS: "other" }),
     "a-1.0-r1 is already published, but SHA256SUMS has the digest",
@@ -283,15 +276,11 @@ function failOnce<Args extends unknown[], Result>(
 }
 
 const failures: Record<string, (tookEffect: boolean) => void> = {
-  saveDraft: (tookEffect) => {
-    github.saveDraft = failOnce(github.saveDraft.bind(github), tookEffect);
+  createDraft: (tookEffect) => {
+    github.createDraft = failOnce(github.createDraft.bind(github), tookEffect);
   },
   upload: (tookEffect) => {
     github.upload = failOnce(github.upload.bind(github), tookEffect);
-  },
-  deleteAsset: (tookEffect) => {
-    github.addRelease("a-1.0-r1", { SHA256SUMS: "old" }, { draft: true, immutable: false });
-    github.deleteAsset = failOnce(github.deleteAsset.bind(github), tookEffect);
   },
   publish: (tookEffect) => {
     github.publish = failOnce(github.publish.bind(github), tookEffect);
@@ -308,9 +297,9 @@ test.each<[string, string, () => void]>(
   await run();
   expect(waits).toEqual([2000]);
   expect(output).toContain("a-1.0-r1 is tried again after a temporary error: status 500");
-  expect(github.releases).toMatchObject([
-    { tag_name: "a-1.0-r1", draft: false, immutable: true },
-    { tag_name: "b-1.0-r1", draft: false, immutable: true },
+  expect(github.releases.filter((r) => !r.draft)).toMatchObject([
+    { tag_name: "a-1.0-r1", immutable: true, assets: { length: 5 } },
+    { tag_name: "b-1.0-r1", immutable: true, assets: { length: 5 } },
   ]);
   expect(github.writes.filter((write) => write.startsWith("publish"))).toEqual([
     "publish a-1.0-r1",
@@ -357,20 +346,38 @@ test.each(
     { tag_name: "a-1.0-r1", draft: false, assets: { length: 5 } },
     { tag_name: "b-1.0-r1", draft: false, assets: { length: 5 } },
   ]);
-  expect(github.writes.filter((write) => write.startsWith("saveDraft"))).toHaveLength(2);
+  expect(github.writes.filter((write) => write.startsWith("createDraft"))).toHaveLength(2);
+  expect(github.writes.filter((write) => write.startsWith("publish"))).toHaveLength(2);
 });
 
-test("uses the complete draft if a failed request left another one", async () => {
-  github.addRelease("a-1.0-r1", {}, { draft: true, immutable: false });
-  github.addRelease("a-1.0-r1", filesOf("a"), { draft: true, immutable: false });
+test("uses the complete draft, and leaves the others as they are", async () => {
+  const draft = { draft: true, immutable: false };
+  github.addRelease("a-1.0-r1", {}, draft);
+  github.addRelease("a-1.0-r1", { ...filesOf("a"), SHA256SUMS: "another build" }, draft);
+  const others = structuredClone(github.releases);
+  github.addRelease("a-1.0-r1", filesOf("a"), draft);
   github.tags.set("a-1.0-r1", github.main);
   await run();
-  expect(github.releases).toMatchObject([
-    { tag_name: "a-1.0-r1", draft: true },
+  expect(github.releases.slice(0, 2)).toEqual(others);
+  expect(github.releases.slice(2)).toMatchObject([
     { tag_name: "a-1.0-r1", draft: false },
     { tag_name: "b-1.0-r1", draft: false },
   ]);
   expect(github.writes[0]).toBe("publish a-1.0-r1");
+});
+
+test("does not mix two builds if the draft of the other one is published late", async () => {
+  const files = { ...filesOf("a"), SHA256SUMS: "another build" };
+  const other = github.addRelease("a-1.0-r1", files, { draft: true, immutable: false });
+  const before = structuredClone(other.assets);
+  const upload = github.upload.bind(github);
+  github.upload = async (...args) => {
+    if (other.draft) await github.publish(other.id);
+    return upload(...args);
+  };
+  await expect(run()).rejects.toThrow("a-1.0-r1 is published already");
+  expect(other).toMatchObject({ draft: false, assets: before });
+  await expect(run()).rejects.toThrow("a-1.0-r1 is already published, but SHA256SUMS has");
 });
 
 test("stops if GitHub published with a tag at another commit", async () => {

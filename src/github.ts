@@ -36,13 +36,8 @@ export interface GitHub {
   /** The commit of a branch or a tag, such as `heads/main`. */
   commitOf(ref: string): Promise<string | undefined>;
   download(asset: Asset): Promise<Uint8Array>;
-  /** Creates a draft, or changes the one with this ID. */
-  saveDraft(
-    id: number | undefined,
-    content: { tag: string; commit: string; body: string },
-  ): Promise<Release>;
+  createDraft(content: { tag: string; commit: string; body: string }): Promise<Release>;
   upload(release: Release, name: string, file: string): Promise<void>;
-  deleteAsset(asset: Asset): Promise<void>;
   publish(id: number): Promise<void>;
 }
 
@@ -152,7 +147,7 @@ export function connect(
       // Public, so it needs no token.
       return read(url, {});
     },
-    async saveDraft(id, { tag, commit, body }) {
+    async createDraft({ tag, commit, body }) {
       const content = JSON.stringify({
         tag_name: tag,
         target_commitish: commit,
@@ -160,18 +155,11 @@ export function connect(
         body,
         draft: true,
       });
-      const answer =
-        id === undefined
-          ? await write("POST", `${api}/releases`, content)
-          : await write("PATCH", `${api}/releases/${id}`, content);
-      return parse(release, answer);
+      return parse(release, await write("POST", `${api}/releases`, content));
     },
     async upload({ id }, name, file) {
       const url = `https://uploads.github.com/repos/${repository}/releases/${id}/assets?name=${encodeURIComponent(name)}`;
       await write("POST", url, Bun.file(file));
-    },
-    async deleteAsset({ id }) {
-      await write("DELETE", `${api}/releases/assets/${id}`);
     },
     async publish(id) {
       const content = JSON.stringify({ draft: false, make_latest: "false" });

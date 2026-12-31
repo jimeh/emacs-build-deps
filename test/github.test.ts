@@ -54,8 +54,8 @@ const asset = {
   browser_download_url: "https://example.org/9",
 };
 
-test("creates a draft, or changes the one that is there", async () => {
-  const { github, requests } = recording(release, release);
+test("creates a draft", async () => {
+  const { github, requests } = recording(release);
   const content = { tag: "a-1.0-r1", commit, body: "notes" };
   const body = {
     tag_name: "a-1.0-r1",
@@ -64,27 +64,21 @@ test("creates a draft, or changes the one that is there", async () => {
     body: "notes",
     draft: true,
   };
-  expect(await github.saveDraft(undefined, content)).toEqual(release);
-  expect(await github.saveDraft(7, content)).toEqual(release);
-  expect(requests).toEqual([
-    { method: "POST", url: `${api}/releases`, body },
-    { method: "PATCH", url: `${api}/releases/7`, body },
-  ]);
+  expect(await github.createDraft(content)).toEqual(release);
+  expect(requests).toEqual([{ method: "POST", url: `${api}/releases`, body }]);
 });
 
-test("uploads and deletes assets", async () => {
+test("uploads an asset", async () => {
   const { github, requests } = recording();
   const file = join(await temporaryDirectory(), "file");
   await Bun.write(file, "content");
   await github.upload(release, "a+b.tar.xz", file);
-  await github.deleteAsset(asset);
   expect(requests).toEqual([
     {
       method: "POST",
       url: "https://uploads.github.com/repos/owner/repository/releases/7/assets?name=a%2Bb.tar.xz",
       body: "content",
     },
-    { method: "DELETE", url: `${api}/releases/assets/9`, body: "" },
   ]);
 });
 
@@ -194,9 +188,8 @@ test("a permanent error stays permanent if its body breaks off", async () => {
 });
 
 test.each<[string, (github: GitHub) => Promise<unknown>]>([
-  ["saveDraft", (github) => github.saveDraft(7, { tag: "a-1.0-r1", commit, body: "" })],
+  ["createDraft", (github) => github.createDraft({ tag: "a-1.0-r1", commit, body: "" })],
   ["upload", (github) => github.upload(release, "file", import.meta.path)],
-  ["deleteAsset", (github) => github.deleteAsset(asset)],
   ["publish", (github) => github.publish(7)],
 ])("sends %s only once", async (_, write) => {
   for (const failure of [status(500), dropped, brokenOff]) {

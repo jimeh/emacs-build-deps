@@ -246,17 +246,10 @@ export class FakeGitHub implements GitHub {
     return this.#contents.get(id)!;
   }
 
-  async saveDraft(
-    id: number | undefined,
-    { tag, commit }: { tag: string; commit: string },
-  ): Promise<Release> {
-    this.writes.push(`saveDraft ${tag}`);
-    const release =
-      id === undefined
-        ? this.addRelease(tag, {}, { draft: true, immutable: false })
-        : this.#find(id);
-    release.target_commitish = commit;
-    return structuredClone(release);
+  async createDraft({ tag, commit }: { tag: string; commit: string }): Promise<Release> {
+    this.writes.push(`createDraft ${tag}`);
+    const changes = { draft: true, immutable: false, target_commitish: commit };
+    return structuredClone(this.addRelease(tag, {}, changes));
   }
 
   async upload({ id }: Release, name: string, file: string): Promise<void> {
@@ -267,16 +260,6 @@ export class FakeGitHub implements GitHub {
       throw new Error(`${name} already exists`);
     }
     assets.push(this.#asset(name, await Bun.file(file).bytes()));
-  }
-
-  async deleteAsset({ id, name }: Asset): Promise<void> {
-    this.writes.push(`deleteAsset ${name}`);
-    for (const release of this.releases) {
-      if (release.immutable && release.assets.some((asset) => asset.id === id)) {
-        throw new Error("the release is immutable");
-      }
-      release.assets = release.assets.filter((asset) => asset.id !== id);
-    }
   }
 
   async publish(id: number): Promise<void> {

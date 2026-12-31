@@ -10,9 +10,9 @@ import { assetProblems, type Digests, releaseAssets, requireImmutable } from "./
  * docs/releasing.md describes the rules.
  *
  * After a temporary error it starts that package again from what GitHub has by
- * then, exactly as a second run would. A draft that is already complete is only
- * published, never changed, because a request to publish it that failed may
- * still take effect later.
+ * then, exactly as a second run would. It never changes a draft that is already
+ * there, because a request to publish it that failed may still take effect. It
+ * publishes the draft if it is complete, and otherwise makes a new one.
  *
  * A dry run writes nothing, and does not look for drafts. It also runs for pull
  * requests and local builds, so it only reports a commit that is not main and
@@ -114,28 +114,27 @@ export async function publish(options: {
       return;
     }
 
-    const drafts = releases!.filter((r) => r.draft && r.tag_name === tag);
-    let draft = drafts.find(
-      ({ target_commitish, assets }) =>
-        target_commitish === manifest.commit && assetProblems(assets, expected).length === 0,
+    let draft = releases!.find(
+      (r) =>
+        r.draft &&
+        r.tag_name === tag &&
+        r.target_commitish === manifest.commit &&
+        assetProblems(r.assets, expected).length === 0,
     );
     // A draft is only published after all its files were checked. So a publish
     // request that created the tag and then failed left a complete draft.
     if (tagCommit && !draft) refuseTag(" and no complete draft of this commit");
     if (!draft) {
-      if (drafts.length > 1) fail("has more than one draft, and none is complete. Delete them");
-      draft = await github.saveDraft(drafts[0]?.id, {
+      draft = await github.createDraft({
         tag,
         commit: manifest.commit,
         body: releaseNotes(manifest),
       });
-      // An upload that was cut off leaves an incomplete asset that blocks its name.
-      for (const asset of draft.assets) await github.deleteAsset(asset);
       for (const name of expected.keys()) {
         await github.upload(draft, name, join(files, name));
       }
     }
-    const { assets } = await github.release(draft.id);
+    const { assets, draft: unpublished } = await github.release(draft.id);
     const problems = assetProblems(assets, expected);
     for (const { name, size } of assets) {
       const local = Bun.file(join(files, name)).size;
@@ -145,7 +144,7 @@ export async function publish(options: {
 
     // main can have moved during the upload, or since the draft was made.
     await checkMain(manifest);
-    await github.publish(draft.id);
+    if (unpublished) await github.publish(draft.id);
     requireImmutable(await github.release(draft.id));
     await checkTag(manifest);
     published.set(tag, expected);

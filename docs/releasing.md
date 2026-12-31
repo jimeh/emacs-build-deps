@@ -92,9 +92,11 @@ gh run rerun <run-id> --failed
 ```
 
 This is the same as "Re-run failed jobs" on the page of the run. It uses the same files, skips
-what is published, and continues with the draft that the failed run left. This also works if
-GitHub created the tag, but did not publish the draft. In that case the draft is complete, and
-the job only has to publish it.
+what is published, and publishes the draft that the failed run left if it is complete. This also
+works if GitHub already created the tag for that draft.
+
+If a draft is not complete, the workflow does not change it, and makes a new one. So a failed run
+can leave drafts that nobody needs. Only delete them after the release is published.
 
 You can also start the whole workflow again. If a failed run left a tag, this only works for the
 same commit and with the same archives, so prefer to run only the failed jobs. The files of a run
@@ -107,7 +109,6 @@ Some failures need a person:
 | Is published, but not immutable            | See below                                                                                       |
 | Is published from another recipe           | Raise the `revision` of the package                                                             |
 | Has a tag, but no published release        | See below                                                                                       |
-| Has more than one draft                    | None of them is complete. Delete the drafts, and start the workflow again                       |
 | Is from a commit, but main is at another   | Start the workflow again on the newest commit                                                   |
 | Is already published, but with other files | An earlier run published another build. Start the whole workflow again, not only the failed job |
 | The platforms do not agree                 | A release was published during the build. Start the workflow again                              |
