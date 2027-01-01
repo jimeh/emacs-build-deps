@@ -75,25 +75,6 @@ test("finds the licenses of a crate in all of its directories", async () => {
   });
 });
 
-test("finds the owners of parts of the code of a crate", async () => {
-  const comment = "// Copyright 2015 Owner\n// More about the license";
-  const directory = await unpackedCrate('name = "a"\nversion = "1.0.0"\nlicense = "MIT"', {
-    LICENSE: "own",
-    "src/a.rs": `${comment}\n\n// About the code\n`,
-    "src/b.rs": `use a;\n  ${comment.replace("\n", "\n  ")}\n`,
-    "src/c.S": "; Copyright 2016 Other",
-    "src/d.h": "/* Copyright Third\n * Permission */\n#define A 1\n/* Code */",
-    "README.md": "// Copyright of no code",
-  });
-  const { texts, comments } = await readNotice(directory);
-  expect(texts).toEqual(["own"]);
-  expect(comments).toEqual([
-    comment,
-    "; Copyright 2016 Other",
-    "/* Copyright Third\n * Permission */",
-  ]);
-});
-
 test("gives a crate without a license file the text of its license", () => {
   const notice = (name: string, license: string, parts: Partial<CrateNotice>): CrateNotice => ({
     name,

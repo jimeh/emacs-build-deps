@@ -1,10 +1,10 @@
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import type { Recipe } from "../recipe.ts";
 import { type Download, fetchSource } from "../source.ts";
 import type { RunIsolated } from "./build.ts";
-import { copyrightComments } from "./notices.ts";
+import { type Notices, readNotices } from "./notices.ts";
 import { capture } from "./run.ts";
 
 /** The directory of the unpacked crates, in the work directory. */
@@ -116,8 +116,6 @@ const manifestSchema = z.object({
   }),
 });
 
-const licenseFile = /^(?:licen[sc]e|copying|copyright|notice|unlicense)(?!.*\.rs$)/i;
-
 /**
  * Writes the licenses of everything in Rust that becomes part of the library into the source:
  * RUST-CRATES.txt with the notices of the crates, and RUST-STANDARD-LIBRARY.html, which Rust
@@ -160,29 +158,17 @@ export function linkedCrates(tree: string): string[] {
   return [...new Set(crates)].toSorted();
 }
 
-export interface CrateNotice {
+export interface CrateNotice extends Notices {
   name: string;
   version: string;
   license: string;
   authors: readonly string[];
-  /** The content of its license files, in any of its directories. */
-  texts: readonly string[];
-  /** The comments about a copyright in its code. They can name other owners. */
-  comments: readonly string[];
 }
 
 /** Reads what the unpacked crate in this directory says about its license. */
 export async function readNotice(directory: string): Promise<CrateNotice> {
   const manifest = Bun.TOML.parse(await Bun.file(join(directory, "Cargo.toml")).text());
-  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
-  const files = entries
-    .filter((entry) => entry.isFile() && licenseFile.test(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name));
-  return {
-    ...manifestSchema.parse(manifest).package,
-    texts: await Promise.all(files.toSorted().map((file) => Bun.file(file).text())),
-    comments: await copyrightComments(directory),
-  };
+  return { ...manifestSchema.parse(manifest).package, ...(await readNotices(directory)) };
 }
 
 /** All of these licenses have a part about warranty. A file without it only points to them. */

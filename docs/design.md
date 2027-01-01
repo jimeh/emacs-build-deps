@@ -163,10 +163,10 @@ too.
 | p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these   |
 | gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                  |
 | dbus         | The tests that need no GLib. Most need a library that is not safe to ship, so they have their own build                              |
-| glib         | All tests but the one of the trash, which would write into the trash of the user                                                     |
+| glib         | The tests, without the one of the trash, which would write into the trash of the user. GLib itself leaves out five on macOS          |
 | graphite2    | The tests, without six that compare the result with a stored one. They need fontTools for Python                                     |
 | gdk-pixbuf   | The tests, without five. [Two of them](#tests-that-use-too-much-memory) use too much memory, and three need `glib-compile-resources` |
-| dav1d        | The tests of the assembly code, with the library checkasm, which the build downloads. No tests decode a video                        |
+| dav1d        | The tests that compare the assembly code with the code in C. The build downloads checkasm for them. No tests decode a video          |
 | harfbuzz     | The tests. One of them no longer uses the shaper of CoreText, which macOS 27 changed                                                 |
 | cairo        | The tests that draw into images in memory. Those with text, and five with old pictures, have to fail                                 |
 | pango        | The tests. [Some of them](#tests-of-pango-with-coretext) are allowed to fail, or skip themselves                                     |

@@ -1,5 +1,5 @@
-Stops the build if the tests of the assembly code cannot run. Otherwise, Meson leaves them out. This
-patch is always needed.
+Stops the build if the tests of the assembly code cannot run. Otherwise, Meson leaves them out, or they pass
+without a test. This patch is always needed.
 --- a/tests/meson.build
 +++ b/tests/meson.build
 @@ -33,7 +33,7 @@
@@ -11,3 +11,14 @@ patch is always needed.
  )
  
  if is_asm_enabled and checkasm_dependency.found()
+--- a/tests/checkasm/checkasm.c
++++ b/tests/checkasm/checkasm.c
+@@ -98,7 +98,7 @@
+ {
+ #if TRIM_DSP_FUNCTIONS
+     fprintf(stderr, "checkasm: reference functions unavailable, reconfigure using '-Dtrim_dsp=false'\n");
+-    return 0;
++    return 1;
+ #endif
+ 
+     CheckasmConfig cfg = {

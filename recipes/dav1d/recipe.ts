@@ -27,6 +27,13 @@ export const dav1d: PackageRecipe = {
     await writeNotices(["include", "src"]);
     // Without this, Meson leaves out the tests of the assembly code.
     await run(["copy-checkasm", "subprojects/checkasm"]);
-    await meson({ configure: ["-Denable_tools=false"] });
+    await meson({
+      configure: [
+        "-Denable_tools=false",
+        // The tests compare the assembly code with the code in C, which is otherwise left out
+        // where every processor has the assembly code.
+        "-Dtrim_dsp=false",
+      ],
+    });
   },
 };

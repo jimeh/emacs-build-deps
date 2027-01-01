@@ -11,8 +11,8 @@ export const pango: PackageRecipe = {
     sha256: "bab2411e28bfa926997be9846761ca67f6eb333f57d3bd6ef27fc576f9a38aac",
     directory: "pango-1.58.3",
   },
-  patches: ["apache-license.patch", "no-prefix.patch", "no-programs.patch", "tests-coretext.patch"],
-  licenses: ["COPYING", "LICENSES/Apache-2.0.txt", "NOTICES.txt"],
+  patches: ["licenses.patch", "no-prefix.patch", "no-programs.patch", "tests-coretext.patch"],
+  licenses: ["COPYING", "LICENSES/Apache-2.0.txt", "LICENSES/Unicode-3.0.txt", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
