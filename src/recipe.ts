@@ -136,7 +136,10 @@ export interface BuildContext {
     configure: readonly string[];
     /** Arguments of `meson install`. */
     install?: readonly string[];
-    /** Gives each test this many times its limit, for tests that are slow on a slow Mac. */
+    /**
+     * Gives each test this many times its limit, instead of the default in `steps.ts`. Only for
+     * tests that need even more on a slow Mac.
+     */
     timeoutMultiplier?: number;
   }) => Promise<void>;
 }

@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, mkdtemp, readlink, realpath, rm, symlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,10 @@ import {
 } from "../src/build/macos/toolchain.ts";
 import { attempt, capture, run } from "../src/build/run.ts";
 import { makeRecipe, temporaryDirectory, writeFiles } from "./helpers.ts";
+
+// Many of these tests start the compiler several times, and the runner of CI for Intel can
+// need more than the default of five seconds for that.
+setDefaultTimeout(60_000);
 
 const target = "12.0";
 

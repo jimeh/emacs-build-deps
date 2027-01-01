@@ -69,6 +69,9 @@ stops if the recipe of a published package declares something else without that.
 - A failed build keeps its work directory in `.build/work`.
 - If a check finds a function that is too new, or a symbol that no header declares,
   [Functions that are too new](design.md#functions-that-are-too-new) says what to do.
+- If Meson reports `TIMEOUT` for a test, or stops with a `PermissionError` in `_kill`, a test was slower than
+  its limit. Every test gets five times the limit that its package sets, or less if that would be over half an
+  hour, but never less than that limit. A recipe can set `timeoutMultiplier` to replace the five. glib does.
 - If a test of a new package takes long, look at its memory. On macOS, a test can fill the whole disk with swap
   files. [Two tests of gdk-pixbuf](design.md#tests-that-use-too-much-memory) did.
 - If tests of GnuTLS fail with `Server ... did not come up`, look at the program that started the build.
