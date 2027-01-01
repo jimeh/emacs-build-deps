@@ -6,6 +6,7 @@ export type Platform = (typeof platforms)[number];
 
 /** The programs that src/build/macos/tools.ts can download for a build. */
 export type ToolName =
+  | "checkasm"
   | "cmake"
   | "glib-tools"
   | "meson"

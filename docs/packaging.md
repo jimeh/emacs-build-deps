@@ -58,7 +58,8 @@ An update of libpng has to wait until the project libpng-apng has a patch for th
 GCC needs the branch for Apple silicon of the new version.
 
 An update of glib or libdatrie also needs the new version in [`tools.ts`](../src/build/macos/tools.ts). Other
-packages use programs from the same source: `glib-tools` and `trietool`.
+packages use programs from the same source: `glib-tools` and `trietool`. An update of dav1d needs the version of
+`checkasm` that its file `subprojects/checkasm.wrap` names.
 
 To publish the same version again, for example with another patch, raise only its `revision`. The build
 stops if the recipe of a published package declares something else without that.

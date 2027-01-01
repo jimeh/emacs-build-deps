@@ -71,8 +71,9 @@ run() {
 link() {
   local name="$1" package="$2" flags
   shift 2
-  flags="$(pkg-config --cflags --libs "$package")"
-  # shellcheck disable=SC2086 # pkg-config prints several arguments.
+  # shellcheck disable=SC2086 # There can be several packages, and pkg-config prints several arguments.
+  flags="$(pkg-config --cflags --libs $package)"
+  # shellcheck disable=SC2086
   compile "$name" "$@" $flags "-Wl,-rpath,$prefix/lib" "-Wl,-rpath,$moved/lib"
 }
 
@@ -108,7 +109,7 @@ link xml libxml-2.0
 link tls gnutls
 link dbus dbus-1
 link pkcs11 p11-kit-1
-link svg librsvg-2.0
+link svg 'librsvg-2.0 pangocairo'
 
 # From here on, the first place of the libraries is gone.
 mv "$prefix" "$moved"

@@ -11,8 +11,14 @@ export const pango: PackageRecipe = {
     sha256: "bab2411e28bfa926997be9846761ca67f6eb333f57d3bd6ef27fc576f9a38aac",
     directory: "pango-1.58.3",
   },
-  patches: ["no-prefix.patch", "no-programs.patch", "tests-coretext.patch"],
-  licenses: ["COPYING"],
+  patches: ["apache-license.patch", "no-prefix.patch", "no-programs.patch", "tests-coretext.patch"],
+  licenses: [
+    "COPYING",
+    // Parts of the library have another license, which is only in these files.
+    "pango/emoji_presentation_scanner.c",
+    "pango/pango-script.c",
+    "LICENSES/Apache-2.0.txt",
+  ],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {

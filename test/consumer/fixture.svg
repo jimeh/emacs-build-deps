@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="280">
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="310">
   <!-- svg.c knows the colours of this picture. The first row has shapes. -->
   <defs>
     <linearGradient id="linear"><stop stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
@@ -77,8 +77,9 @@ Vog="/>
     <text y="204">שלום</text>
     <text x="120" y="204">สวัสดี น้ำ</text>
     <text y="234">नमस्ते</text>
-    <text x="120" y="234">中文 日本</text>
+    <text x="120" y="234">中文</text>
     <text y="264">한국어</text>
-    <text x="120" y="264">😀 🎉</text>
+    <text x="120" y="264">ひら カナ</text>
+    <text y="294">😀 🎉</text>
   </g>
 </svg>

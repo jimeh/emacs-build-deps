@@ -10,7 +10,7 @@ Not every package has its own section. The tables at the end have what else can 
 
 ## Libraries that other packages need
 
-Emacs does not use these itself. Like all packages, they support macOS 12 or newer, on arm64 and x86_64.
+Emacs only uses two of these itself, glib and gdk-pixbuf, and only together with librsvg. Like all packages, they support macOS 12 or newer, on arm64 and x86_64.
 
 | Package                                                        | Version | Needed by                                   | Needs                                   |
 | -------------------------------------------------------------- | ------- | ------------------------------------------- | --------------------------------------- |
@@ -230,8 +230,8 @@ librsvg draws SVG images. Emacs gets a finished picture from it, so no format of
 is installed.
 
 - **Fonts** come from macOS, through CoreText. There is no fontconfig and no FreeType. So nothing has to fill a
-  cache of fonts at the first start, and the configuration files of fontconfig have no effect. Small caps do not
-  work, because Pango does not support them with these fonts.
+  cache of fonts at the first start, and the configuration files of fontconfig have no effect. The librsvg of Nix
+  has these libraries, but also draws with CoreText, so text looks the same.
 - **Emoji** have no colors. librsvg draws the outline of every letter, and fills it. This is the same in every
   build of librsvg.
 - **Pictures inside of an SVG** can be PNG, JPEG, GIF, WebP, and AVIF. librsvg decodes them itself, in Rust, and
@@ -250,8 +250,11 @@ Parts of these crates and of the standard library of Rust are in `librsvg-2.2.dy
 
 ### The libraries below librsvg
 
-- **glib** has an implementation of D-Bus and reads settings. It can load modules for both, and looks for them in
-  `/var/empty/gio/modules`, so there are none. `GIO_MODULE_DIR` and `GIO_EXTRA_MODULES` still work.
+- **glib** can load modules, for example for TLS and for settings. The package has none. It looks for them in the
+  directory `gio/modules` beside `libgio-2.0.0.dylib`. If there is none, it looks in `/var/empty/gio/modules`,
+  which nobody can write to. `GIO_MODULE_DIR` and `GIO_EXTRA_MODULES` still work.
+- **glib** expects the system bus of D-Bus at `/run/dbus/system_bus_socket`, which macOS does not have.
+  `DBUS_SYSTEM_BUS_ADDRESS` can name another one. Emacs uses libdbus for D-Bus, and not glib.
 - **gdk-pixbuf** has PNG and JPEG in the library, and no files for other formats. `GDK_PIXBUF_MODULE_FILE` still
   works. Emacs uses this library only for the finished picture.
 - **libthai** has its dictionary in the library. In other builds it is a file below the prefix. `LIBTHAI_DICTDIR`
@@ -307,6 +310,10 @@ temporary files.
 | glib                    | `/etc/glib-2.0/settings`                            | Settings of the administrator                                  |
 | glib                    | `/usr/share/zoneinfo`, `/etc/localtime`, and others | Time zones                                                     |
 | glib                    | `/etc/machine-id`, `/var/lib/dbus/machine-id`       | The ID of the machine, if there is one                         |
+| glib                    | `/run/dbus/system_bus_socket`                       | The system bus of D-Bus                                        |
+| glib                    | `/etc/fstab`, `/etc/resolv.conf`                    | Mounted disks, and changes of the name servers                 |
+| glib                    | `/usr/share/locale/locale.alias`                    | Other names of languages                                       |
+| glib                    | `/proc`                                             | Processes. macOS does not have it                              |
 | glib, gdk-pixbuf, pango | `/var/empty`                                        | Modules and configuration of the prefix, so there are none     |
 
 ## What is left out
@@ -330,7 +337,7 @@ application did not contain them, or Emacs does not need them.
 | librsvg       | `rsvg-convert`, and the plugin for gdk-pixbuf            | Nothing                                                        |
 | glib          | Translations, and the programs                           | Nothing                                                        |
 | gdk-pixbuf    | All formats except for PNG and JPEG                      | Nothing. Only librsvg uses it, for finished pictures           |
-| cairo         | FreeType, fontconfig, X11, and recording to a script     | Nothing. It draws with the fonts of macOS                      |
+| cairo         | FreeType, fontconfig, X11, and the script interpreter    | Nothing. It draws with the fonts of macOS                      |
 | pango         | FreeType, fontconfig, X11, and the programs              | The configuration files of fontconfig                          |
 | harfbuzz      | FreeType, ICU, and the libraries for subsets and drawing | Nothing. Pango does not use them                               |
 | pcre2         | The libraries for UTF-16 and UTF-32                      | Nothing. GLib does not use them                                |

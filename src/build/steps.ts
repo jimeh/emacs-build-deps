@@ -52,7 +52,14 @@ export function buildContext(
       const tests: unknown[] = await Bun.file(join(objects, "meson-info/intro-tests.json")).json();
       if (tests.length === 0) throw new Error("the Meson build has no tests");
       await meson("compile", `-j${jobs}`);
-      await meson("test", "--print-errorlogs", `--num-processes=${jobs}`);
+      await meson(
+        "test",
+        "--print-errorlogs",
+        `--num-processes=${jobs}`,
+        // The runners of CI for Intel need much longer than the limits of some tests, which are
+        // often 30 seconds. A test that hangs still ends before the job does.
+        "--timeout-multiplier=20",
+      );
       await meson("install", "--no-rebuild", ...install);
     },
   };

@@ -11,7 +11,7 @@ export const harfbuzz: PackageRecipe = {
     sha256: "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb",
     directory: "harfbuzz-15.2.0",
   },
-  patches: [],
+  patches: ["tests-coretext.patch"],
   licenses: ["COPYING"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
@@ -60,7 +60,8 @@ export const harfbuzz: PackageRecipe = {
         "-Draster=disabled",
         "-Dvector=disabled",
         "-Dsubset=disabled",
-        "-Dutilities=disabled",
+        // The tests of shaping need the program hb-shape. The package does not have it.
+        "-Dutilities=enabled",
       ],
     });
   },

@@ -108,12 +108,14 @@ rustdocflags = ${JSON.stringify(rpaths)}
 
 const manifestSchema = z.object({
   package: z.object({
+    name: z.string(),
+    version: z.string(),
     license: z.string(),
     authors: z.array(z.string()).default([]),
   }),
 });
 
-const licenseFile = /^(?:licen[sc]e|copying|copyright|notice|unlicense)/i;
+const licenseFile = /^(?:licen[sc]e|copying|copyright|notice|unlicense)(?!.*\.rs$)/i;
 
 /**
  * Writes the licenses of everything in Rust that becomes part of the library into the source:
@@ -143,7 +145,7 @@ cp "$documents/licenses/MIT.txt" "$4"`,
     mit,
   ]);
   const crates = linkedCrates(await Bun.file(list).text());
-  const notices = crates.map((crate) => readNotice(join(work, vendorDirectory, crate), crate));
+  const notices = crates.map((crate) => readNotice(join(work, vendorDirectory, crate)));
   await Bun.write(list, formatNotices(await Promise.all(notices), await Bun.file(mit).text()));
 }
 
@@ -158,47 +160,65 @@ export function linkedCrates(tree: string): string[] {
 }
 
 export interface CrateNotice {
-  crate: string;
+  name: string;
+  version: string;
   license: string;
   authors: readonly string[];
-  /** The content of its license files. */
+  /** The content of its license files, in any of its directories. */
   texts: readonly string[];
+  /** The comments with a copyright at the start of its code, if it has no license file. */
+  comments: readonly string[];
 }
 
-async function readNotice(directory: string, crate: string): Promise<CrateNotice> {
+/** Reads what the unpacked crate in this directory says about its license. */
+export async function readNotice(directory: string): Promise<CrateNotice> {
   const manifest = Bun.TOML.parse(await Bun.file(join(directory, "Cargo.toml")).text());
-  const { license, authors } = manifestSchema.parse(manifest).package;
-  const entries = await readdir(directory, { withFileTypes: true });
-  const files = entries
-    .filter((entry) => entry.isFile() && licenseFile.test(entry.name))
-    .map((entry) => entry.name)
-    .toSorted();
-  const texts = files.map((file) => Bun.file(join(directory, file)).text());
-  return { crate, license, authors, texts: await Promise.all(texts) };
+  const entries = await readdir(directory, { recursive: true, withFileTypes: true });
+  const read = (matches: (name: string) => boolean): Promise<string[]> => {
+    const files = entries
+      .filter((entry) => entry.isFile() && matches(entry.name))
+      .map((entry) => join(entry.parentPath, entry.name));
+    return Promise.all(files.toSorted().map((file) => Bun.file(file).text()));
+  };
+  const texts = await read((name) => licenseFile.test(name));
+  const code = texts.length > 0 ? [] : await read((name) => name.endsWith(".rs"));
+  const comments = code
+    .map((text) => /^(?:\/\/.*\n)+|^\/\*[^]*?\*\//.exec(text)?.[0].trim() ?? "")
+    .filter((comment) => /copyright/i.test(comment));
+  return {
+    ...manifestSchema.parse(manifest).package,
+    texts,
+    comments: [...new Set(comments)],
+  };
 }
 
 /** Some crates only name their license. They get the text of it. */
 export function formatNotices(notices: readonly CrateNotice[], mit: string): string {
-  const standardText = ({ crate, license }: CrateNotice): string => {
+  // The text of Rust has a line for the year and the owner that nobody filled in.
+  const mitWithoutOwner = mit.replace(/^Copyright .*<.*>.*\n+/m, "");
+  const standardText = ({ name, version, license }: CrateNotice): string => {
     // Every license with a choice has MIT as one of them.
-    if (/\bMIT\b/.test(license) && !/\bAND\b/.test(license)) return mit;
+    if (/\bMIT\b/.test(license) && !/\bAND\b/.test(license)) return mitWithoutOwner;
     const same = notices.find((other) => other.license === license && other.texts.length > 0);
     // That text names nobody, unlike most others.
     if (license !== "MPL-2.0" || !same) {
-      throw new Error(`${crate} has no license file, and there is no text for ${license}`);
+      throw new Error(
+        `${name} ${version} has no license file, and there is no text for ${license}`,
+      );
     }
     return same.texts[0]!;
   };
   const sections = notices.map((notice) => {
-    const { crate, license, authors, texts } = notice;
-    const [, name, version] = /^(.+?)-(\d.*)$/.exec(crate)!;
+    const { name, version, license, authors, texts, comments } = notice;
     return [
       `${name} ${version}`,
       `License: ${license}`,
       ...(authors.length > 0 ? [`Authors: ${authors.join(", ")}`] : []),
-      `Source: https://static.crates.io/crates/${name}/${crate}.crate`,
+      `Source: https://static.crates.io/crates/${name}/${name}-${version}.crate`,
       "",
-      ...(texts.length > 0 ? texts : [standardText(notice)]).map((text) => `${text.trim()}\n`),
+      ...(texts.length > 0 ? texts : [...comments, standardText(notice)]).map(
+        (text) => `${text.trim()}\n`,
+      ),
     ].join("\n");
   });
   return [

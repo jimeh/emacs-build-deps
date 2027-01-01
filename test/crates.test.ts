@@ -1,9 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   type CrateNotice,
   formatNotices,
   linkedCrates,
   lockedCrates,
+  readNotice,
 } from "../src/build/crates.ts";
 
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
@@ -44,27 +48,73 @@ test("finds the linked crates in the output of cargo tree", () => {
   expect(() => linkedCrates("a v1.0.0 (proc-macro)\n")).toThrow("unknown line");
 });
 
+async function unpackedCrate(manifest: string, files: Record<string, string>): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), "crate-"));
+  onTestFinished(() => rm(directory, { recursive: true }));
+  await Bun.write(join(directory, "Cargo.toml"), `[package]\n${manifest}`);
+  for (const [file, text] of Object.entries(files)) await Bun.write(join(directory, file), text);
+  return directory;
+}
+
+test("finds the licenses of a crate in all of its directories", async () => {
+  const directory = await unpackedCrate(
+    'name = "utf-8"\nversion = "0.7.6"\nlicense = "MIT"\nauthors = ["Author"]',
+    {
+      "LICENSE-MIT": "own",
+      "src/tables/LICENSE-UNICODE": "tables",
+      "src/license.rs": "// Copyright of code",
+    },
+  );
+  expect(await readNotice(directory)).toEqual({
+    name: "utf-8",
+    version: "0.7.6",
+    license: "MIT",
+    authors: ["Author"],
+    texts: ["own", "tables"],
+    comments: [],
+  });
+});
+
+test("finds the copyright in the code of a crate without a license file", async () => {
+  const comment = "// Copyright 2015 Owner\n// More about the license";
+  const directory = await unpackedCrate('name = "a"\nversion = "1.0.0"\nlicense = "MIT"', {
+    "lib.rs": `${comment}\n\n// About the code\n`,
+    "src/b.rs": `${comment}\nuse a;\n`,
+    "src/c.rs": "/* Copyright 2016 Other */\nuse a;\n",
+    "src/d.rs": '// Code\nlet text = "copyright";\n',
+  });
+  const { texts, comments } = await readNotice(directory);
+  expect(texts).toEqual([]);
+  expect(comments).toEqual([comment, "/* Copyright 2016 Other */"]);
+});
+
 test("gives a crate without a license file the text of its license", () => {
-  const notice = (crate: string, license: string, ...texts: string[]): CrateNotice => ({
-    crate,
+  const notice = (name: string, license: string, parts: Partial<CrateNotice>): CrateNotice => ({
+    name,
+    version: "2.0.0",
     license,
     authors: ["Author"],
-    texts,
+    texts: [],
+    comments: [],
+    ...parts,
   });
-  const mozilla = notice("a-1.0.0", "MPL-2.0", "text of a");
-  const format = (...notices: CrateNotice[]) => formatNotices([mozilla, ...notices], "text of MIT");
+  const mozilla = notice("a", "MPL-2.0", { texts: ["text of a"] });
+  const mit = "MIT License\n\nCopyright (c) <year> <copyright holders>\n\nPermission\n";
+  const format = (...notices: CrateNotice[]) => formatNotices([mozilla, ...notices], mit);
 
-  expect(format(notice("b-c-2.0.0", "MPL-2.0"))).toContain(`b-c 2.0.0
+  expect(format(notice("utf-8", "MPL-2.0", {}))).toContain(`utf-8 2.0.0
 License: MPL-2.0
 Authors: Author
-Source: https://static.crates.io/crates/b-c/b-c-2.0.0.crate
+Source: https://static.crates.io/crates/utf-8/utf-8-2.0.0.crate
 
 text of a
 `);
-  expect(format(notice("b-2.0.0", "MIT/Apache-2.0"))).toContain("text of MIT");
+  expect(format(notice("b", "MIT/Apache-2.0", { comments: ["// Copyright"] }))).toContain(
+    "\n// Copyright\n\nMIT License\n\nPermission\n",
+  );
   for (const license of ["Apache-2.0", "MIT AND BSD-3-Clause"]) {
-    expect(() => format(notice("b-2.0.0", license))).toThrow(
-      `b-2.0.0 has no license file, and there is no text for ${license}`,
+    expect(() => format(notice("b", license, {}))).toThrow(
+      `b 2.0.0 has no license file, and there is no text for ${license}`,
     );
   }
 });

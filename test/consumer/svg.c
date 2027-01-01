@@ -1,4 +1,5 @@
 #include <librsvg/rsvg.h>
+#include <pango/pangocairo.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +14,32 @@ static int check(GdkPixbuf *picture, const char *what, int x, int y, guint32 rgb
               pixel[0], pixel[1], pixel[2], pixel[3], rgba);
       return 1;
     }
+  }
+  return 0;
+}
+
+/* Returns the width of the text, and how many of its letters no font of this Mac has. */
+static int measure(PangoLayout *layout, const char *text, int *missing) {
+  int width = 0;
+  pango_layout_set_text(layout, text, -1);
+  *missing = pango_layout_get_unknown_glyphs_count(layout);
+  pango_layout_get_size(layout, &width, NULL);
+  return width;
+}
+
+/* Checks that Pango, which librsvg uses, has a font for the text. If SEPARATE is not NULL, it is
+   the same text with a character between the letters that stops them from joining. */
+static int check_font(PangoLayout *layout, const char *what, const char *text,
+                      const char *separate) {
+  int missing = 0, missing_separate = 0;
+  int width = measure(layout, text, &missing);
+  if (width == 0 || missing > 0) {
+    fprintf(stderr, "%s: no font has %d of the letters\n", what, missing);
+    return 1;
+  }
+  if (separate && measure(layout, separate, &missing_separate) == width) {
+    fprintf(stderr, "%s: the letters do not join\n", what);
+    return 1;
   }
   return 0;
 }
@@ -65,10 +92,19 @@ int main(int argc, char **argv) {
   static const struct {
     const char *what;
     int left, baseline;
+    const char *text, *separate;
   } texts[] = {
-      {"Latin", 0, 144},      {"Greek", 120, 144},   {"Cyrillic", 0, 174}, {"Arabic", 120, 174},
-      {"Hebrew", 0, 204},     {"Thai", 120, 204},    {"Devanagari", 0, 234},
-      {"Chinese", 120, 234},  {"Korean", 0, 264},    {"Emoji", 120, 264},
+      {"Latin", 0, 144, "Latin ffi", NULL},
+      {"Greek", 120, 144, "Ελληνικά", NULL},
+      {"Cyrillic", 0, 174, "Привет", NULL},
+      {"Arabic", 120, 174, "مرحبا", "م\u200cر\u200cح\u200cب\u200cا"},
+      {"Hebrew", 0, 204, "שלום", NULL},
+      {"Thai", 120, 204, "สวัสดี น้ำ", NULL},
+      {"Devanagari", 0, 234, "नमस्ते", "नमस्\u200cते"},
+      {"Chinese", 120, 234, "中文", NULL},
+      {"Korean", 0, 264, "한국어", NULL},
+      {"Japanese", 120, 264, "ひら カナ", NULL},
+      {"Emoji", 0, 294, "😀 🎉", NULL},
   };
   GError *error = NULL;
   GdkPixbuf *picture = NULL;
@@ -90,8 +126,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   if (!rsvg_handle_get_intrinsic_size_in_pixels(handle, &width, &height) || width != 240 ||
-      height != 280 || gdk_pixbuf_get_width(picture) != 240 ||
-      gdk_pixbuf_get_height(picture) != 280 || gdk_pixbuf_get_n_channels(picture) != 4) {
+      height != 310 || gdk_pixbuf_get_width(picture) != 240 ||
+      gdk_pixbuf_get_height(picture) != 310 || gdk_pixbuf_get_n_channels(picture) != 4) {
     fprintf(stderr, "the picture is %g by %g\n", width, height);
     return 1;
   }
@@ -101,8 +137,34 @@ int main(int argc, char **argv) {
   }
   for (size_t i = 0; i < G_N_ELEMENTS(pixels); i++)
     failed |= check(picture, pixels[i].what, pixels[i].x, pixels[i].y, pixels[i].rgba);
-  for (size_t i = 0; i < G_N_ELEMENTS(texts); i++)
+  /* The picture only shows that something is there. It could be boxes instead of letters. */
+  PangoContext *context = pango_font_map_create_context(pango_cairo_font_map_get_default());
+  PangoLayout *layout = pango_layout_new(context);
+  PangoFontDescription *font = pango_font_description_from_string("serif 24px");
+  pango_layout_set_font_description(layout, font);
+  int missing = 0;
+  measure(layout, "\u0378", &missing);
+  if (missing != 1) {
+    fprintf(stderr, "Pango does not report a character that no font has\n");
+    failed = 1;
+  }
+  char *source = NULL;
+  if (!g_file_load_contents(file, NULL, &source, NULL, NULL, &error)) {
+    fprintf(stderr, "cannot read %s: %s\n", argv[1], error->message);
+    return 1;
+  }
+  for (size_t i = 0; i < G_N_ELEMENTS(texts); i++) {
+    if (!strstr(source, texts[i].text)) {
+      fprintf(stderr, "%s: the picture has another text\n", texts[i].what);
+      failed = 1;
+    }
+    failed |= check_font(layout, texts[i].what, texts[i].text, texts[i].separate);
     failed |= check_text(picture, texts[i].what, texts[i].left, texts[i].baseline);
+  }
+  g_free(source);
+  pango_font_description_free(font);
+  g_object_unref(layout);
+  g_object_unref(context);
   /* The blur reaches over the right edge of its rectangle, which ends at 96. */
   const guchar *blurred =
       gdk_pixbuf_read_pixels(picture) + 56 * gdk_pixbuf_get_rowstride(picture) + 96 * 4;

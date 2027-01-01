@@ -32,6 +32,20 @@ mv rust-std-${target}/lib/rustlib/${target}/lib rustc/lib/rustlib/${target}`,
 // These run during a build, and nothing of them is shipped. Compare a new checksum with
 // one that the project publishes somewhere else.
 const tools: Readonly<Record<ToolName, Tool>> = {
+  // A library that only the tests of dav1d use. The version is the one in its checkasm.wrap.
+  checkasm: {
+    version: "1.2.0",
+    url: "https://code.videolan.org/videolan/checkasm/-/archive/v1.2.0/checkasm-v1.2.0.tar.gz",
+    sha256: "bfcbcd769cb4c03e196a4802c303acab7cc22010e846821f0385400775cc7616",
+    directory: "bin",
+    programs: ["copy-checkasm"],
+    prepare: `mkdir bin
+cat >bin/copy-checkasm <<'END'
+#!/bin/sh
+exec cp -R "$(dirname "$0")/../checkasm-v1.2.0" "$1"
+END
+chmod +x bin/copy-checkasm`,
+  },
   cmake: {
     version: "4.5.2",
     url: "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz",

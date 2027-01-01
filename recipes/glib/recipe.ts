@@ -18,7 +18,13 @@ export const glib: PackageRecipe = {
     "system-libffi.patch",
     "tests-sandbox.patch",
   ],
-  licenses: ["COPYING", "LICENSES/AFL-2.0.txt"],
+  licenses: [
+    "COPYING",
+    "LICENSES/AFL-2.0.txt",
+    // Parts of the library have another license, which is only in these files.
+    "gio/kqueue/kqueue-helper.c",
+    "glib/gutilsprivate.c",
+  ],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -64,7 +70,7 @@ export const glib: PackageRecipe = {
   ],
   // Its tests talk to servers that they start themselves.
   localSockets: true,
-  async build({ meson, run }) {
+  async build({ meson, prefix, run }) {
     await meson({
       configure: [
         "-Dnls=disabled",
@@ -81,6 +87,8 @@ export const glib: PackageRecipe = {
         "--localstatedir=/var",
       ],
     });
+    // The package does not have the library of these headers.
+    await run(["rm", "-r", `${prefix}/include/glib-2.0/girepository`]);
     // The tests leave directories behind that nobody can delete files from.
     await run(["/bin/sh", "-ec", 'chmod -R u+rwx "$TMPDIR/"']);
   },

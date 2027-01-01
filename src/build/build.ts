@@ -312,6 +312,7 @@ function compilerFlags(
   const flags = {
     CFLAGS: compile,
     CXXFLAGS: compile,
+    OBJCFLAGS: compile,
     CPPFLAGS: declared.map((prefix) => `-I${prefix}/include`),
     LDFLAGS: [
       ...target,

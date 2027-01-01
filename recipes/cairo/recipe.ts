@@ -12,7 +12,18 @@ export const cairo: PackageRecipe = {
     directory: "cairo-1.18.6",
   },
   patches: ["tests-macos.patch"],
-  licenses: ["COPYING", "COPYING-LGPL-2.1", "COPYING-MPL-1.1"],
+  licenses: [
+    "COPYING",
+    "COPYING-LGPL-2.1",
+    "COPYING-MPL-1.1",
+    // Parts of the library have another license, which is only in these files.
+    "src/cairo-freelist.c",
+    "src/cairo-mono-scan-converter.c",
+    "src/cairo-pattern.c",
+    "src/cairo-time-private.h",
+    "src/cairo-time.c",
+    "src/cairo-tor-scan-converter.c",
+  ],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -57,7 +68,7 @@ export const cairo: PackageRecipe = {
     "cairo-svg.pc",
     "cairo-tee.pc",
   ],
-  async build({ meson }) {
+  async build({ meson, prefix, run }) {
     await meson({
       configure: [
         "-Dquartz=enabled",
@@ -77,5 +88,7 @@ export const cairo: PackageRecipe = {
         "-Dtests=auto",
       ],
     });
+    // The package does not have the library of this header.
+    await run(["rm", `${prefix}/include/cairo/cairo-script-interpreter.h`]);
   },
 };

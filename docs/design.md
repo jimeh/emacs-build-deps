@@ -166,9 +166,17 @@ too.
 | glib         | All tests but the one of the trash, which would write into the trash of the user                                                     |
 | graphite2    | The tests, without six that compare the result with a stored one. They need fontTools for Python                                     |
 | gdk-pixbuf   | The tests, without five. [Two of them](#tests-that-use-too-much-memory) use too much memory, and three need `glib-compile-resources` |
-| cairo        | The tests that draw into images in memory. Those with text, and five with old pictures, are allowed to fail                          |
-| pango        | The tests. Those of font files, of small caps, and of a font without its font map are allowed to fail with CoreText                  |
+| dav1d        | The tests. The ones of the assembly code need the library checkasm, which the build downloads                                        |
+| harfbuzz     | The tests. One of them no longer uses the shaper of CoreText, which macOS 27 changed                                                 |
+| cairo        | The tests that draw into images in memory. Those with text, and five with old pictures, have to fail                                 |
+| pango        | The tests. [Some of them](#tests-of-pango-with-coretext) are allowed to fail, or skip themselves                                     |
 | librsvg      | The tests. Those that compare a picture with text skip themselves, because CoreText gives letters other widths than FreeType         |
+
+### Tests of Pango with CoreText
+
+These tests are allowed to fail, because Pango cannot do with CoreText what they expect: to add a font from a
+file, to describe the small caps of a font as a feature, and to use a font after its font map is gone. The tests of
+itemizing skip themselves, because macOS does not have the font Cantarell.
 
 ### Tests that use too much memory
 
@@ -201,7 +209,9 @@ This has limits:
   [`availability.ts`](../src/build/macos/availability.ts) has the exceptions that the
   compiler and the linker add by themselves. Other packages can need more of them. Before you
   add one, look up since when macOS has it.
-- It works for C names. The next section is about C++.
+- It works for C names and for classes of Objective-C. The next section is about C++. A library does not
+  import the methods of Objective-C by name, so for these there is only the warning of the compiler,
+  which is an error in every build.
 - It trusts Apple's headers, and it cannot see a function that changed its behavior.
 
 If the warnings make a check of a configure script fail wrongly, set the result of that
@@ -245,7 +255,8 @@ may need a new `schemaVersion`.
   does not know an option that it needs. For 16 of its 25 fuzz tests, the source archive has no data.
 - The tests of D-Bus that need GLib.
 - Text in cairo and librsvg, compared with stored pictures. Those have the letters of FreeType. librsvg tests
-  the layout of text with a special font, and `test/consumer` checks that an SVG image has text in ten scripts.
+  the layout of text with a special font. `test/consumer` checks that an SVG image has text in ten scripts,
+  that macOS has fonts for them, and that Arabic and Devanagari letters join.
 - 180 of the 723 pictures in the tests of librsvg, because they have text.
 - A real smart card, the bus of Homebrew, and a TLS connection to another computer.
 - p11-kit in a program that is really setgid.

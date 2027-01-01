@@ -1,7 +1,8 @@
 Marks tests as incomplete that Pango cannot pass with the fonts of CoreText, as it does itself for
 other tests. Without this patch, they also fail outside of this build.
 - "test-font-data" adds a font from a file, which Pango cannot do with CoreText.
-- "features-and-variants" and "features-and-variants2" need small caps, which it also cannot do.
+- "features-and-variants" and "features-and-variants2" expect that a font with the feature "smcp" says
+  that it has small caps, and the other way round. A font of CoreText does not. Small caps work.
 - "lifecycle" asks a font for its face after the font map is gone. A font of CoreText does not keep
   its font map.
 This patch can go away when upstream marks these tests itself, or when Pango can do this.
@@ -42,7 +43,7 @@ This patch can go away when upstream marks these tests itself, or when Pango can
    fontmap = get_font_map_with_cantarell ();
 +  if (strcmp (G_OBJECT_TYPE_NAME (fontmap), "PangoCairoCoreTextFontMap") == 0)
 +    {
-+      g_test_incomplete_printf ("Small Caps support needs to be added to %s",
++      g_test_incomplete_printf ("A font of %s does not describe small caps as a feature",
 +                                G_OBJECT_TYPE_NAME (fontmap));
 +      g_object_unref (fontmap);
 +      return;
@@ -57,7 +58,7 @@ This patch can go away when upstream marks these tests itself, or when Pango can
    fontmap = get_font_map_with_cantarell ();
 +  if (strcmp (G_OBJECT_TYPE_NAME (fontmap), "PangoCairoCoreTextFontMap") == 0)
 +    {
-+      g_test_incomplete_printf ("Small Caps support needs to be added to %s",
++      g_test_incomplete_printf ("A font of %s does not describe small caps as a feature",
 +                                G_OBJECT_TYPE_NAME (fontmap));
 +      g_object_unref (fontmap);
 +      return;
