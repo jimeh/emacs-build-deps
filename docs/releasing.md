@@ -1,14 +1,15 @@
 # Releases
 
-This document is for maintainers of this repository.
+This document is for maintainers of this repository. [Packaging](packaging.md) explains how to change a
+package.
 
 **Merging publishes nothing.** Only a person who starts the release workflow with the option
 `publish` does.
 
 ## Set up the repository
 
-Do this before the first release. The workflows do not check these settings, and some
-mistakes only show after something is public.
+This repository has these settings. Keep them, and set them in a fork before its first release. The
+workflows do not check them, and some mistakes only show after something is public.
 
 1. **Enable immutable releases** in the settings of the repository. GitHub locks a release
    when it is published, so a release from before this setting stays changeable. The workflow
@@ -72,7 +73,7 @@ gh attestation verify zlib-1.4-r1-macos-arm64.tar.xz --repo jimeh/emacs-build-de
 ## Change a published package
 
 A release never changes. Raise `revision` in the recipe to publish the same version again,
-and set it back to 1 for a new version. [design.md](design.md#when-a-package-needs-a-new-revision)
+and set it back to 1 for a new version. [Packaging](packaging.md#when-a-package-needs-a-new-revision)
 says when dependents need a new revision too.
 
 If a release is broken, publish a new revision, and say in the notes of the old release what is
