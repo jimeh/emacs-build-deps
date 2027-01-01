@@ -65,7 +65,7 @@ export const glib: PackageRecipe = {
   // Its tests talk to servers that they start themselves.
   localSockets: true,
   async build({ meson, prefix, run, writeNotices }) {
-    await writeNotices(["gio", "glib", "gmodule", "gobject"]);
+    await writeNotices(["gio", "glib", "gmodule", "gobject"], { unicode: true });
     await meson({
       configure: [
         "-Dnls=disabled",

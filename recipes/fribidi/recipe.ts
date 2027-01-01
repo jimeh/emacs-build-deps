@@ -23,8 +23,20 @@ export const fribidi: PackageRecipe = {
   libraries: [{ file: "libfribidi.0.dylib", links: ["libfribidi.dylib"] }],
   headers: ["fribidi"],
   pkgConfig: ["fribidi.pc"],
-  async build({ meson, writeNotices }) {
-    await writeNotices(["lib"]);
+  async build({ meson, run, writeNotices }) {
+    // These tables are of Unicode 14. The compiler would prefer them to the ones of Unicode 18,
+    // which the build generates.
+    await run([
+      "rm",
+      "lib/arabic-shaping.tab.i",
+      "lib/bidi-type.tab.i",
+      "lib/brackets-type.tab.i",
+      "lib/brackets.tab.i",
+      "lib/fribidi-unicode-version.h",
+      "lib/joining-type.tab.i",
+      "lib/mirroring.tab.i",
+    ]);
+    await writeNotices(["gen.tab", "lib"], { unicode: true });
     // The tests need the program, which is not shipped.
     await meson({ configure: ["-Ddocs=false"] });
   },

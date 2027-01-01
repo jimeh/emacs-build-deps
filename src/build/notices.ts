@@ -1,5 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { unicodeLicense } from "./unicode-license.ts";
 
 const licenseFile = /^(?:licen[sc]e|copying|copyright|notice|unlicense)(?!.*\.rs$)/i;
 
@@ -45,7 +46,11 @@ export async function readNotices(directory: string): Promise<Notices> {
 }
 
 /** Writes the notices of these directories into the source, as NOTICES.txt. */
-export async function writeNotices(directories: readonly string[], source: string): Promise<void> {
+export async function writeNotices(
+  directories: readonly string[],
+  unicode: boolean,
+  source: string,
+): Promise<void> {
   const found = await Promise.all(
     directories.map((directory) => readNotices(resolve(source, directory))),
   );
@@ -54,6 +59,8 @@ export async function writeNotices(directories: readonly string[], source: strin
     ...found.flatMap(({ comments }) => comments),
   ]);
   if (notices.size === 0) throw new Error(`no copyright in ${directories.join(", ")}`);
+  // The generated tables often do not name their owner.
+  if (unicode) notices.add(`Some tables are made from data of Unicode.\n\n${unicodeLicense}`);
   const introduction =
     "These are the license files and the comments about copyright in the source of this package.\n" +
     "Parts of it can have another license than the whole package, and then the comment names it.";

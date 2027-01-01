@@ -22,7 +22,7 @@ export const pcre2: PackageRecipe = {
   headers: ["pcre2.h"],
   pkgConfig: ["libpcre2-8.pc"],
   async build({ configureMake, writeNotices }) {
-    await writeNotices(["deps", "src"]);
+    await writeNotices(["deps", "src"], { unicode: true });
     await configureMake({
       configure: ["--disable-static", "--enable-jit"],
       check: "check",

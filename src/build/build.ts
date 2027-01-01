@@ -145,7 +145,8 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
       platform,
       run: runInSource,
       writeCrateLicenses: (crates) => writeCrateLicenses(crates, source, work, runInSource),
-      writeNotices: (directories) => writeNotices(directories, source),
+      writeNotices: (directories, { unicode = false } = {}) =>
+        writeNotices(directories, unicode, source),
     }),
   );
 

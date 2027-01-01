@@ -12,7 +12,7 @@ export const pango: PackageRecipe = {
     directory: "pango-1.58.3",
   },
   patches: ["licenses.patch", "no-prefix.patch", "no-programs.patch", "tests-coretext.patch"],
-  licenses: ["COPYING", "LICENSES/Apache-2.0.txt", "LICENSES/Unicode-3.0.txt", "NOTICES.txt"],
+  licenses: ["COPYING", "LICENSES/Apache-2.0.txt", "LICENSES/Chromium.txt", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -42,7 +42,7 @@ export const pango: PackageRecipe = {
   headers: ["pango-1.0"],
   pkgConfig: ["pango.pc", "pangocairo.pc"],
   async build({ meson, writeNotices }) {
-    await writeNotices(["pango"]);
+    await writeNotices(["pango"], { unicode: true });
     await meson({
       configure: [
         "-Dcairo=enabled",

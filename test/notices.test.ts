@@ -40,7 +40,7 @@ test("writes each notice once", async () => {
     "lib/c.cc": "// Copyright 2003 Three\n",
     "other/d.c": "/* Copyright 2004 Four */",
   });
-  await writeNotices(["lib", "src"], source);
+  await writeNotices(["lib", "src"], false, source);
   const notices = await Bun.file(join(source, "NOTICES.txt")).text();
   expect(notices.match(/Copyright \d+ \w+/g)).toEqual([
     "Copyright 2005 Five",
@@ -48,10 +48,14 @@ test("writes each notice once", async () => {
     "Copyright 2001 One",
     "Copyright 2002 Two",
   ]);
+  expect(notices).not.toContain("UNICODE LICENSE");
+
+  await writeNotices(["lib"], true, source);
+  expect(await Bun.file(join(source, "NOTICES.txt")).text()).toContain("UNICODE LICENSE V3");
 });
 
 test("stops if the code of a package names no owner", async () => {
   const source = await temporaryDirectory();
   await writeFiles(source, { "src/a.c": "int a;" });
-  await expect(writeNotices(["src"], source)).rejects.toThrow("no copyright in src");
+  await expect(writeNotices(["src"], true, source)).rejects.toThrow("no copyright in src");
 });

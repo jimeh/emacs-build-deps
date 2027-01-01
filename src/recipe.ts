@@ -105,11 +105,15 @@ export interface BuildContext {
     features: readonly string[];
   }) => Promise<void>;
   /**
-   * Writes all comments about copyright in these directories of the source into it, as
-   * NOTICES.txt. The license of a package often does not name every owner, or the licenses of
-   * single files. A recipe that calls this also ships the file.
+   * Writes the license files and all comments about copyright in these directories of the source
+   * into it, as NOTICES.txt. The license of a package often does not name every owner, or the
+   * licenses of single files. A recipe that calls this also ships the file.
    */
-  writeNotices: (directories: readonly string[]) => Promise<void>;
+  writeNotices: (
+    directories: readonly string[],
+    /** `unicode` adds the license of Unicode, for code with tables from its data. */
+    options?: { unicode?: boolean },
+  ) => Promise<void>;
   /** Runs `configure`, `make`, the tests of the package, and `make install`. */
   configureMake: (options: {
     /** Arguments of `configure` besides the prefix. */

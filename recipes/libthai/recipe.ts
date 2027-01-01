@@ -10,7 +10,8 @@ export const libthai: PackageRecipe = {
     directory: "libthai-0.1.30",
   },
   patches: ["embedded-dictionary.patch"],
-  licenses: ["COPYING", "NOTICES.txt"],
+  // Only the README names all owners.
+  licenses: ["COPYING", "NOTICES.txt", "README"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   downloadedTools: {

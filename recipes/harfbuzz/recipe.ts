@@ -11,8 +11,8 @@ export const harfbuzz: PackageRecipe = {
     sha256: "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb",
     directory: "harfbuzz-15.2.0",
   },
-  patches: ["tests-coretext.patch", "unicode-license.patch"],
-  licenses: ["COPYING", "LICENSES/Unicode-3.0.txt", "NOTICES.txt"],
+  patches: ["tests-coretext.patch"],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -40,7 +40,7 @@ export const harfbuzz: PackageRecipe = {
   headers: ["harfbuzz"],
   pkgConfig: ["harfbuzz.pc"],
   async build({ meson, writeNotices }) {
-    await writeNotices(["src"]);
+    await writeNotices(["src"], { unicode: true });
     await meson({
       configure: [
         "-Dcoretext=enabled",

@@ -94,8 +94,8 @@ librsvg is the example.
 
 The license of a package often does not name the owners and licenses of single files. `writeNotices` collects the
 license files and the comments about copyright in the directories of the code, and the recipe has to ship
-`NOTICES.txt`. If a comment names a license whose text is not in the source, a patch adds the text. Pango is the
-example.
+`NOTICES.txt`. The option `unicode` adds the license of Unicode, for code with tables that are made from its data. If a
+comment names another license whose text is not in the source, a patch adds the text. Pango is the example for both.
 
 There are four kinds of things that a build can use, because they have different
 consequences:
