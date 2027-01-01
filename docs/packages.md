@@ -276,6 +276,16 @@ Some settings are not the usual ones, but the same as in Nix:
 - It looks for the default catalog in `/etc/xml/catalog`, which macOS does not have. `XML_CATALOG_FILES` can name
   others.
 
+## Jansson
+
+Only Emacs 27 to 29 use Jansson, to read and write JSON. Emacs 30 and later have their own code for that.
+
+Since version 2.15.1, Jansson does not write JSON that is nested more than 2048 levels deep, where the innermost value
+is a level too. Older versions already refused to read that, and `json-parse-string` and `json-parse-buffer` then stop
+with the error `json-parse-error`. When Emacs writes JSON, it usually stops earlier, with the error
+`json-object-too-deep`, because `max-lisp-eval-depth` is 800 or 1600 by default. With a limit above 2047,
+`json-serialize` and `json-insert` can stop with the error `json-out-of-memory` instead.
+
 ## libunistring and libidn2
 
 Both use the iconv of macOS. Since macOS 14.4, it replaces a character that the other encoding does not have with a
@@ -291,8 +301,8 @@ character, so the tests still check how the library handles such an error.
 ## Absolute paths in the libraries
 
 These libraries look for configuration, certificates, sockets, and similar files outside of the prefix, because
-nobody knows the prefix when the library is built. The table leaves out programs of macOS and directories for
-temporary files.
+nobody knows the prefix when the library is built. The table leaves out programs of macOS, its devices
+such as `/dev/urandom`, and directories for temporary files.
 
 | Package                 | Path                                                | Use                                                            |
 | ----------------------- | --------------------------------------------------- | -------------------------------------------------------------- |

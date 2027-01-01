@@ -10,6 +10,7 @@ import { gmp } from "./gmp/recipe.ts";
 import { gnutls } from "./gnutls/recipe.ts";
 import { graphite2 } from "./graphite2/recipe.ts";
 import { harfbuzz } from "./harfbuzz/recipe.ts";
+import { jansson } from "./jansson/recipe.ts";
 import { lcms2 } from "./lcms2/recipe.ts";
 import { lerc } from "./lerc/recipe.ts";
 import { libdatrie } from "./libdatrie/recipe.ts";
@@ -50,6 +51,7 @@ export const recipes = {
   gnutls,
   graphite2,
   harfbuzz,
+  jansson,
   lcms2,
   lerc,
   libdatrie,
