@@ -33,7 +33,7 @@ export function buildContext(
       await run(["ctest", "--output-on-failure", "--no-tests=error"], objects);
       await run(["cmake", "--install", objects]);
     },
-    async meson({ configure, install = [] }) {
+    async meson({ configure, install = [], timeoutMultiplier }) {
       const objects = join(dirname(source), "objects");
       const meson = (command: string, ...args: string[]) =>
         run(["meson.py", command, "-C", objects, ...args]);
@@ -56,9 +56,7 @@ export function buildContext(
         "test",
         "--print-errorlogs",
         `--num-processes=${jobs}`,
-        // The runners of CI for Intel need much longer than the limits of some tests, which are
-        // often 30 seconds. A test that hangs still ends before the job does.
-        "--timeout-multiplier=20",
+        ...(timeoutMultiplier ? [`--timeout-multiplier=${timeoutMultiplier}`] : []),
       );
       await meson("install", "--no-rebuild", ...install);
     },

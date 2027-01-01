@@ -16,6 +16,7 @@ test("stops if a Meson build has no tests", async () => {
       platform: "macos-arm64",
       run: async (argv) => void commands.push(argv[1]!),
       writeCrateLicenses: async () => {},
+      writeNotices: async () => {},
     });
     await meson({ configure: [] });
     return commands;

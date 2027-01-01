@@ -1,0 +1,13 @@
+Stops the build if the tests of the assembly code cannot run. Otherwise, Meson leaves them out. This
+patch is always needed.
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -33,7 +33,7 @@
+ 
+ checkasm_dependency = dependency('checkasm',
+     fallback: ['checkasm', 'checkasm_dep'],
+-    required: false
++    required: true
+ )
+ 
+ if is_asm_enabled and checkasm_dependency.found()

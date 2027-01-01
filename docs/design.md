@@ -166,7 +166,7 @@ too.
 | glib         | All tests but the one of the trash, which would write into the trash of the user                                                     |
 | graphite2    | The tests, without six that compare the result with a stored one. They need fontTools for Python                                     |
 | gdk-pixbuf   | The tests, without five. [Two of them](#tests-that-use-too-much-memory) use too much memory, and three need `glib-compile-resources` |
-| dav1d        | The tests. The ones of the assembly code need the library checkasm, which the build downloads                                        |
+| dav1d        | The tests of the assembly code, with the library checkasm, which the build downloads. No tests decode a video                        |
 | harfbuzz     | The tests. One of them no longer uses the shaper of CoreText, which macOS 27 changed                                                 |
 | cairo        | The tests that draw into images in memory. Those with text, and five with old pictures, have to fail                                 |
 | pango        | The tests. [Some of them](#tests-of-pango-with-coretext) are allowed to fail, or skip themselves                                     |
@@ -256,7 +256,9 @@ may need a new `schemaVersion`.
 - The tests of D-Bus that need GLib.
 - Text in cairo and librsvg, compared with stored pictures. Those have the letters of FreeType. librsvg tests
   the layout of text with a special font. `test/consumer` checks that an SVG image has text in ten scripts,
-  that macOS has fonts for them, and that Arabic and Devanagari letters join.
+  that macOS has fonts for them, and that librsvg joins Arabic and Devanagari letters.
+- The tests of dav1d that decode videos. The videos are in another repository. `test/consumer` decodes one small
+  AVIF picture.
 - 180 of the 723 pictures in the tests of librsvg, because they have text.
 - A real smart card, the bus of Homebrew, and a TLS connection to another computer.
 - p11-kit in a program that is really setgid.

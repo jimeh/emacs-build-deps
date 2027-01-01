@@ -1,6 +1,6 @@
 Makes the tests work on macOS, without FreeType and Ghostscript.
 - They only draw into images in memory, as librsvg does. Other targets need more programs.
-- Some tests are allowed to fail. The project has a list of these for its own CI. This adds:
+- Some tests have to fail. The project has a list of these for its own CI. This adds:
   - Tests with text. They compare it with pictures of other fonts than those of macOS.
   - coverage-intersecting-triangles, dithergradient, extended-blend-alpha-mask, extended-blend-mask,
     and radial-gradient-source. Their pictures are out of date: cairo 1.18.2 from Nixpkgs draws the

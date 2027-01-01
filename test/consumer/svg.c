@@ -1,6 +1,7 @@
 #include <librsvg/rsvg.h>
 #include <pango/pangocairo.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Checks the pixel at X,Y of the picture. Lossy formats and gradients can be off by a bit. */
@@ -18,30 +19,54 @@ static int check(GdkPixbuf *picture, const char *what, int x, int y, guint32 rgb
   return 0;
 }
 
-/* Returns the width of the text, and how many of its letters no font of this Mac has. */
-static int measure(PangoLayout *layout, const char *text, int *missing) {
-  int width = 0;
-  pango_layout_set_text(layout, text, -1);
-  *missing = pango_layout_get_unknown_glyphs_count(layout);
-  pango_layout_get_size(layout, &width, NULL);
-  return width;
+/* Draws the SVG in the same way as Emacs. FILE says where its other files are. */
+static GdkPixbuf *draw(const char *svg, GFile *file) {
+  GError *error = NULL;
+  GdkPixbuf *picture = NULL;
+  gdouble width = 0, height = 0;
+  GInputStream *stream = g_memory_input_stream_new_from_data(svg, strlen(svg), NULL);
+  RsvgHandle *handle =
+      rsvg_handle_new_from_stream_sync(stream, file, RSVG_HANDLE_FLAGS_NONE, NULL, &error);
+  if (handle) {
+    rsvg_handle_set_dpi_x_y(handle, 96, 96);
+    picture = rsvg_handle_get_pixbuf_and_error(handle, &error);
+  }
+  if (!picture) {
+    fprintf(stderr, "cannot draw the picture: %s\n", error ? error->message : "no error");
+    exit(1);
+  }
+  if (!rsvg_handle_get_intrinsic_size_in_pixels(handle, &width, &height) || width != 240 ||
+      height != 310 || gdk_pixbuf_get_width(picture) != 240 ||
+      gdk_pixbuf_get_height(picture) != 310 || gdk_pixbuf_get_n_channels(picture) != 4) {
+    fprintf(stderr, "the picture is %g by %g\n", width, height);
+    exit(1);
+  }
+  g_object_unref(handle);
+  g_object_unref(stream);
+  return picture;
 }
 
-/* Checks that Pango, which librsvg uses, has a font for the text. If SEPARATE is not NULL, it is
-   the same text with a character between the letters that stops them from joining. */
-static int check_font(PangoLayout *layout, const char *what, const char *text,
-                      const char *separate) {
-  int missing = 0, missing_separate = 0;
-  int width = measure(layout, text, &missing);
-  if (width == 0 || missing > 0) {
-    fprintf(stderr, "%s: no font has %d of the letters\n", what, missing);
-    return 1;
-  }
-  if (separate && measure(layout, separate, &missing_separate) == width) {
-    fprintf(stderr, "%s: the letters do not join\n", what);
-    return 1;
-  }
-  return 0;
+/* Returns how many letters of the text no font of this Mac has. */
+static int count_missing(PangoLayout *layout, const char *text) {
+  pango_layout_set_text(layout, text, -1);
+  return pango_layout_get_unknown_glyphs_count(layout);
+}
+
+/* Checks that the letters of TEXT join. SEPARATE is the same text with a character between the
+   letters that prevents this, so it must look different. */
+static int check_joined(GdkPixbuf *picture, const char *what, const char *svg, GFile *file,
+                        const char *text, const char *separate) {
+  char **parts = g_strsplit(svg, text, -1);
+  char *changed = g_strjoinv(separate, parts);
+  GdkPixbuf *other = draw(changed, file);
+  int same = gdk_pixbuf_get_byte_length(picture) == gdk_pixbuf_get_byte_length(other) &&
+             memcmp(gdk_pixbuf_read_pixels(picture), gdk_pixbuf_read_pixels(other),
+                    gdk_pixbuf_get_byte_length(picture)) == 0;
+  if (same) fprintf(stderr, "%s: the letters do not join\n", what);
+  g_object_unref(other);
+  g_free(changed);
+  g_strfreev(parts);
+  return same;
 }
 
 /* Checks that there is text in this part of the picture. */
@@ -107,30 +132,16 @@ int main(int argc, char **argv) {
       {"Emoji", 0, 294, "😀 🎉", NULL},
   };
   GError *error = NULL;
-  GdkPixbuf *picture = NULL;
-  gdouble width = 0, height = 0;
+  char *svg = NULL;
   int failed = 0;
 
   if (argc != 3) return 2;
   GFile *file = g_file_new_for_path(argv[1]);
-  GInputStream *stream = G_INPUT_STREAM(g_file_read(file, NULL, &error));
-  RsvgHandle *handle = NULL;
-  if (stream)
-    handle = rsvg_handle_new_from_stream_sync(stream, file, RSVG_HANDLE_FLAGS_NONE, NULL, &error);
-  if (handle) {
-    rsvg_handle_set_dpi_x_y(handle, 96, 96);
-    picture = rsvg_handle_get_pixbuf_and_error(handle, &error);
-  }
-  if (!picture) {
-    fprintf(stderr, "cannot draw %s: %s\n", argv[1], error ? error->message : "no error");
+  if (!g_file_load_contents(file, NULL, &svg, NULL, NULL, &error)) {
+    fprintf(stderr, "cannot read %s: %s\n", argv[1], error->message);
     return 1;
   }
-  if (!rsvg_handle_get_intrinsic_size_in_pixels(handle, &width, &height) || width != 240 ||
-      height != 310 || gdk_pixbuf_get_width(picture) != 240 ||
-      gdk_pixbuf_get_height(picture) != 310 || gdk_pixbuf_get_n_channels(picture) != 4) {
-    fprintf(stderr, "the picture is %g by %g\n", width, height);
-    return 1;
-  }
+  GdkPixbuf *picture = draw(svg, file);
   if (!gdk_pixbuf_save(picture, argv[2], "png", &error, NULL)) {
     fprintf(stderr, "cannot write %s: %s\n", argv[2], error->message);
     return 1;
@@ -142,26 +153,27 @@ int main(int argc, char **argv) {
   PangoLayout *layout = pango_layout_new(context);
   PangoFontDescription *font = pango_font_description_from_string("serif 24px");
   pango_layout_set_font_description(layout, font);
-  int missing = 0;
-  measure(layout, "\u0378", &missing);
-  if (missing != 1) {
+  if (count_missing(layout, "\u0378") != 1) {
     fprintf(stderr, "Pango does not report a character that no font has\n");
     failed = 1;
   }
-  char *source = NULL;
-  if (!g_file_load_contents(file, NULL, &source, NULL, NULL, &error)) {
-    fprintf(stderr, "cannot read %s: %s\n", argv[1], error->message);
-    return 1;
-  }
   for (size_t i = 0; i < G_N_ELEMENTS(texts); i++) {
-    if (!strstr(source, texts[i].text)) {
-      fprintf(stderr, "%s: the picture has another text\n", texts[i].what);
+    const char *what = texts[i].what, *text = texts[i].text;
+    char *element = g_strdup_printf(">%s</text>", text);
+    int missing = count_missing(layout, text);
+    if (!strstr(svg, element)) {
+      fprintf(stderr, "%s: the picture has another text\n", what);
       failed = 1;
     }
-    failed |= check_font(layout, texts[i].what, texts[i].text, texts[i].separate);
-    failed |= check_text(picture, texts[i].what, texts[i].left, texts[i].baseline);
+    if (missing > 0) {
+      fprintf(stderr, "%s: no font has %d of the letters\n", what, missing);
+      failed = 1;
+    }
+    failed |= check_text(picture, what, texts[i].left, texts[i].baseline);
+    if (texts[i].separate)
+      failed |= check_joined(picture, what, svg, file, text, texts[i].separate);
+    g_free(element);
   }
-  g_free(source);
   pango_font_description_free(font);
   g_object_unref(layout);
   g_object_unref(context);
@@ -173,9 +185,8 @@ int main(int argc, char **argv) {
     failed = 1;
   }
   g_object_unref(picture);
-  g_object_unref(handle);
-  g_object_unref(stream);
   g_object_unref(file);
+  g_free(svg);
   if (failed) return 1;
   printf("librsvg %u.%u.%u: the shapes, filters, pictures, and texts are right\n",
          rsvg_major_version, rsvg_minor_version, rsvg_micro_version);

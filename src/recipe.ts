@@ -104,6 +104,12 @@ export interface BuildContext {
     name: string;
     features: readonly string[];
   }) => Promise<void>;
+  /**
+   * Writes all comments about copyright in these directories of the source into it, as
+   * NOTICES.txt. The license of a package often does not name every owner, or the licenses of
+   * single files. A recipe that calls this also ships the file.
+   */
+  writeNotices: (directories: readonly string[]) => Promise<void>;
   /** Runs `configure`, `make`, the tests of the package, and `make install`. */
   configureMake: (options: {
     /** Arguments of `configure` besides the prefix. */
@@ -126,6 +132,8 @@ export interface BuildContext {
     configure: readonly string[];
     /** Arguments of `meson install`. */
     install?: readonly string[];
+    /** Gives each test this many times its limit, for tests that are slow on a slow Mac. */
+    timeoutMultiplier?: number;
   }) => Promise<void>;
 }
 

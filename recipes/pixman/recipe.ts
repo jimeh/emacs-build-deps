@@ -10,7 +10,7 @@ export const pixman: PackageRecipe = {
     directory: "pixman-0.46.4",
   },
   patches: [],
-  licenses: ["COPYING"],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -23,7 +23,8 @@ export const pixman: PackageRecipe = {
   libraries: [{ file: "libpixman-1.0.dylib", links: ["libpixman-1.dylib"] }],
   headers: ["pixman-1"],
   pkgConfig: ["pixman-1.pc"],
-  async build({ meson }) {
+  async build({ meson, writeNotices }) {
+    await writeNotices(["pixman"]);
     await meson({
       // The first three are only for the tests and the examples.
       configure: ["-Dgtk=disabled", "-Dlibpng=disabled", "-Dopenmp=disabled", "-Dtests=enabled"],

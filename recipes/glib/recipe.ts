@@ -18,13 +18,7 @@ export const glib: PackageRecipe = {
     "system-libffi.patch",
     "tests-sandbox.patch",
   ],
-  licenses: [
-    "COPYING",
-    "LICENSES/AFL-2.0.txt",
-    // Parts of the library have another license, which is only in these files.
-    "gio/kqueue/kqueue-helper.c",
-    "glib/gutilsprivate.c",
-  ],
+  licenses: ["COPYING", "LICENSES/AFL-2.0.txt", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -70,7 +64,8 @@ export const glib: PackageRecipe = {
   ],
   // Its tests talk to servers that they start themselves.
   localSockets: true,
-  async build({ meson, prefix, run }) {
+  async build({ meson, prefix, run, writeNotices }) {
+    await writeNotices(["gio", "glib", "gmodule", "gobject"]);
     await meson({
       configure: [
         "-Dnls=disabled",
@@ -86,6 +81,9 @@ export const glib: PackageRecipe = {
         "--localedir=/var/empty",
         "--localstatedir=/var",
       ],
+      // On the runner of CI for Intel, the tests of locks take many times as long as on arm64.
+      // And one test takes as long as macOS waits for a connection, which is 75 seconds.
+      timeoutMultiplier: 20,
     });
     // The package does not have the library of these headers.
     await run(["rm", "-r", `${prefix}/include/glib-2.0/girepository`]);

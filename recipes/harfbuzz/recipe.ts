@@ -12,7 +12,7 @@ export const harfbuzz: PackageRecipe = {
     directory: "harfbuzz-15.2.0",
   },
   patches: ["tests-coretext.patch"],
-  licenses: ["COPYING"],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -39,7 +39,8 @@ export const harfbuzz: PackageRecipe = {
   libraries: [{ file: "libharfbuzz.0.dylib", links: ["libharfbuzz.dylib"] }],
   headers: ["harfbuzz"],
   pkgConfig: ["harfbuzz.pc"],
-  async build({ meson }) {
+  async build({ meson, writeNotices }) {
+    await writeNotices(["src"]);
     await meson({
       configure: [
         "-Dcoretext=enabled",

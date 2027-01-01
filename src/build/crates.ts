@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Recipe } from "../recipe.ts";
 import { type Download, fetchSource } from "../source.ts";
 import type { RunIsolated } from "./build.ts";
+import { copyrightComments } from "./notices.ts";
 import { capture } from "./run.ts";
 
 /** The directory of the unpacked crates, in the work directory. */
@@ -166,7 +167,7 @@ export interface CrateNotice {
   authors: readonly string[];
   /** The content of its license files, in any of its directories. */
   texts: readonly string[];
-  /** The comments with a copyright at the start of its code, if it has no license file. */
+  /** The comments about a copyright in its code. They can name other owners. */
   comments: readonly string[];
 }
 
@@ -174,32 +175,29 @@ export interface CrateNotice {
 export async function readNotice(directory: string): Promise<CrateNotice> {
   const manifest = Bun.TOML.parse(await Bun.file(join(directory, "Cargo.toml")).text());
   const entries = await readdir(directory, { recursive: true, withFileTypes: true });
-  const read = (matches: (name: string) => boolean): Promise<string[]> => {
-    const files = entries
-      .filter((entry) => entry.isFile() && matches(entry.name))
-      .map((entry) => join(entry.parentPath, entry.name));
-    return Promise.all(files.toSorted().map((file) => Bun.file(file).text()));
-  };
-  const texts = await read((name) => licenseFile.test(name));
-  const code = texts.length > 0 ? [] : await read((name) => name.endsWith(".rs"));
-  const comments = code
-    .map((text) => /^(?:\/\/.*\n)+|^\/\*[^]*?\*\//.exec(text)?.[0].trim() ?? "")
-    .filter((comment) => /copyright/i.test(comment));
+  const files = entries
+    .filter((entry) => entry.isFile() && licenseFile.test(entry.name))
+    .map((entry) => join(entry.parentPath, entry.name));
   return {
     ...manifestSchema.parse(manifest).package,
-    texts,
-    comments: [...new Set(comments)],
+    texts: await Promise.all(files.toSorted().map((file) => Bun.file(file).text())),
+    comments: await copyrightComments(directory),
   };
 }
 
-/** Some crates only name their license. They get the text of it. */
+/** All of these licenses have a part about warranty. A file without it only points to them. */
+function hasLicense({ texts }: CrateNotice): boolean {
+  return texts.some((text) => /warrant/i.test(text));
+}
+
+/** Some crates only name their license, or where its text is. They get the text. */
 export function formatNotices(notices: readonly CrateNotice[], mit: string): string {
   // The text of Rust has a line for the year and the owner that nobody filled in.
   const mitWithoutOwner = mit.replace(/^Copyright .*<.*>.*\n+/m, "");
   const standardText = ({ name, version, license }: CrateNotice): string => {
     // Every license with a choice has MIT as one of them.
     if (/\bMIT\b/.test(license) && !/\bAND\b/.test(license)) return mitWithoutOwner;
-    const same = notices.find((other) => other.license === license && other.texts.length > 0);
+    const same = notices.find((other) => other.license === license && hasLicense(other));
     // That text names nobody, unlike most others.
     if (license !== "MPL-2.0" || !same) {
       throw new Error(
@@ -216,7 +214,7 @@ export function formatNotices(notices: readonly CrateNotice[], mit: string): str
       ...(authors.length > 0 ? [`Authors: ${authors.join(", ")}`] : []),
       `Source: https://static.crates.io/crates/${name}/${name}-${version}.crate`,
       "",
-      ...(texts.length > 0 ? texts : [...comments, standardText(notice)]).map(
+      ...[...texts, ...comments, ...(hasLicense(notice) ? [] : [standardText(notice)])].map(
         (text) => `${text.trim()}\n`,
       ),
     ].join("\n");

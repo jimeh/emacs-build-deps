@@ -10,7 +10,7 @@ export const fribidi: PackageRecipe = {
     directory: "fribidi-1.0.18",
   },
   patches: [],
-  licenses: ["COPYING"],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -23,7 +23,8 @@ export const fribidi: PackageRecipe = {
   libraries: [{ file: "libfribidi.0.dylib", links: ["libfribidi.dylib"] }],
   headers: ["fribidi"],
   pkgConfig: ["fribidi.pc"],
-  async build({ meson }) {
+  async build({ meson, writeNotices }) {
+    await writeNotices(["lib"]);
     // The tests need the program, which is not shipped.
     await meson({ configure: ["-Ddocs=false"] });
   },

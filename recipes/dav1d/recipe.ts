@@ -9,12 +9,8 @@ export const dav1d: PackageRecipe = {
     sha256: "bf6e056c1260cd0de03bacc41a49c738809750c7c3544ec2629070dc512562b7",
     directory: "dav1d-1.6.0",
   },
-  patches: [],
-  licenses: [
-    "COPYING",
-    // The code for Intel uses this file of another project.
-    "src/ext/x86/x86inc.asm",
-  ],
+  patches: ["require-checkasm.patch"],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -27,7 +23,8 @@ export const dav1d: PackageRecipe = {
   libraries: [{ file: "libdav1d.7.dylib", links: ["libdav1d.dylib"] }],
   headers: ["dav1d"],
   pkgConfig: ["dav1d.pc"],
-  async build({ meson, run }) {
+  async build({ meson, run, writeNotices }) {
+    await writeNotices(["include", "src"]);
     // Without this, Meson leaves out the tests of the assembly code.
     await run(["copy-checkasm", "subprojects/checkasm"]);
     await meson({ configure: ["-Denable_tools=false"] });

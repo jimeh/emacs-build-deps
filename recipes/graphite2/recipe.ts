@@ -10,7 +10,7 @@ export const graphite2: PackageRecipe = {
     directory: "graphite2-1.3.15",
   },
   patches: ["no-fonttools.patch", "pkg-config-prefix.patch"],
-  licenses: ["COPYING", "LICENSE"],
+  licenses: ["COPYING", "LICENSE", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -23,7 +23,8 @@ export const graphite2: PackageRecipe = {
   libraries: [{ file: "libgraphite2.3.dylib", links: ["libgraphite2.dylib"] }],
   headers: ["graphite2"],
   pkgConfig: ["graphite2.pc"],
-  async build({ cmake }) {
+  async build({ cmake, writeNotices }) {
+    await writeNotices(["include", "src"]);
     await cmake({ configure: [] });
   },
 };

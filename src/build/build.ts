@@ -20,6 +20,7 @@ import {
 } from "./files.ts";
 import { inspectArchive } from "./macos/archives.ts";
 import { type Crate, fetchCrates, vendorCrates, writeCrateLicenses } from "./crates.ts";
+import { writeNotices } from "./notices.ts";
 import { inspectLibraries, relocate } from "./macos/libraries.ts";
 import { sandbox, withShortPath } from "./macos/sandbox.ts";
 import {
@@ -144,6 +145,7 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
       platform,
       run: runInSource,
       writeCrateLicenses: (crates) => writeCrateLicenses(crates, source, work, runInSource),
+      writeNotices: (directories) => writeNotices(directories, source),
     }),
   );
 

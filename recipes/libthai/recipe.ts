@@ -10,11 +10,7 @@ export const libthai: PackageRecipe = {
     directory: "libthai-0.1.30",
   },
   patches: ["embedded-dictionary.patch"],
-  licenses: [
-    "COPYING",
-    // COPYING does not name the owners of the copyright, but this does.
-    "src/thbrk/thbrk.c",
-  ],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   downloadedTools: {
@@ -27,7 +23,8 @@ export const libthai: PackageRecipe = {
   libraries: [{ file: "libthai.0.dylib", links: ["libthai.dylib"] }],
   headers: ["thai"],
   pkgConfig: ["libthai.pc"],
-  async build({ jobs, prefix, run }) {
+  async build({ jobs, prefix, run, writeNotices }) {
+    await writeNotices(["include", "src"]);
     await run([
       "./configure",
       `--prefix=${prefix}`,

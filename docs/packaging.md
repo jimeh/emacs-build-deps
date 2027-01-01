@@ -90,6 +90,9 @@ would change the [data digest](design.md#which-packages-are-built) of every publ
 
 A library in Rust names its `Cargo.lock` in the field `cargoLock`. The build then downloads the crates, so that
 Cargo needs no network. `writeCrateLicenses` collects their licenses, and the recipe has to ship both files.
+
+The license of a package often does not name the owners and licenses of single files. `writeNotices` collects the
+comments about copyright in the code, and the recipe has to ship `NOTICES.txt`.
 librsvg is the example.
 
 There are four kinds of things that a build can use, because they have different

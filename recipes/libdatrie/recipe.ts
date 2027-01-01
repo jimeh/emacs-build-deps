@@ -10,11 +10,7 @@ export const libdatrie: PackageRecipe = {
     directory: "libdatrie-0.2.14",
   },
   patches: [],
-  licenses: [
-    "COPYING",
-    // COPYING does not name the owners of the copyright, but this does.
-    "datrie/trie.c",
-  ],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   buildDependencies: [],
@@ -23,7 +19,8 @@ export const libdatrie: PackageRecipe = {
   libraries: [{ file: "libdatrie.1.dylib", links: ["libdatrie.dylib"] }],
   headers: ["datrie"],
   pkgConfig: ["datrie-0.2.pc"],
-  async build({ configureMake }) {
+  async build({ configureMake, writeNotices }) {
+    await writeNotices(["datrie"]);
     await configureMake({
       configure: ["--disable-static", "--disable-doxygen-doc"],
       check: "check",

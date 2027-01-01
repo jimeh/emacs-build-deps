@@ -11,7 +11,7 @@ export const pcre2: PackageRecipe = {
   },
   patches: [],
   // The second one is that of the compiler for the processor, which is a part of the library.
-  licenses: ["LICENCE.md", "deps/sljit/LICENSE"],
+  licenses: ["LICENCE.md", "deps/sljit/LICENSE", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["make"],
   buildDependencies: [],
@@ -21,7 +21,8 @@ export const pcre2: PackageRecipe = {
   libraries: [{ file: "libpcre2-8.0.dylib", links: ["libpcre2-8.dylib"] }],
   headers: ["pcre2.h"],
   pkgConfig: ["libpcre2-8.pc"],
-  async build({ configureMake }) {
+  async build({ configureMake, writeNotices }) {
+    await writeNotices(["deps", "src"]);
     await configureMake({
       configure: ["--disable-static", "--enable-jit"],
       check: "check",

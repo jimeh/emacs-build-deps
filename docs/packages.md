@@ -311,6 +311,7 @@ temporary files.
 | glib                    | `/usr/share/zoneinfo`, `/etc/localtime`, and others | Time zones                                                     |
 | glib                    | `/etc/machine-id`, `/var/lib/dbus/machine-id`       | The ID of the machine, if there is one                         |
 | glib                    | `/run/dbus/system_bus_socket`                       | The system bus of D-Bus                                        |
+| glib                    | `/.flatpak-info`, `/usr/bin/snapctl`                | To find out if it runs in a container of Linux                 |
 | glib                    | `/etc/fstab`, `/etc/resolv.conf`                    | Mounted disks, and changes of the name servers                 |
 | glib                    | `/usr/share/locale/locale.alias`                    | Other names of languages                                       |
 | glib                    | `/proc`                                             | Processes. macOS does not have it                              |
@@ -321,23 +322,23 @@ temporary files.
 Except for `fts3_tokenizer`, the libraries of Nix that `build-emacs-for-macos` used did not have these either, or its
 application did not contain them, or Emacs does not need them.
 
-| Package       | What is left out                                         | What a user of Emacs loses                                     |
-| ------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
-| sqlite        | `fts3_tokenizer` with values in the text of the SQL      | Only this form, which SQLite calls unsafe. Bound values work   |
-| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`        | SQL that uses these                                            |
-| libtiff       | JBIG                                                     | TIFF files with this kind of compression, mostly from fax      |
-| libjpeg-turbo | The TurboJPEG API                                        | Nothing. Emacs uses the API of libjpeg                         |
-| libwebp       | libwebpmux, which writes animations, and libwebpdecoder  | Nothing. Emacs only reads WebP                                 |
-| lcms2         | The plugins with the GPL license                         | Some speed                                                     |
-| libxml2       | Compressed files, and ICU                                | Encodings that only ICU knows. Emacs passes the text itself    |
-| gnutls        | Brotli and Zstandard for certificates                    | Nothing. A server then sends them with zlib, or not compressed |
-| gnutls        | DANE, TPM, and the C++ library                           | Nothing. Emacs does not use them                               |
-| p11-kit       | The trust module, the server, and the programs           | Nothing. That application did not have them                    |
-| dbus          | The bus, its programs, and the start through X11         | Nothing. The bus always came from another package              |
-| librsvg       | `rsvg-convert`, and the plugin for gdk-pixbuf            | Nothing                                                        |
-| glib          | Translations, and the programs                           | Nothing                                                        |
-| gdk-pixbuf    | All formats except for PNG and JPEG                      | Nothing. Only librsvg uses it, for finished pictures           |
-| cairo         | FreeType, fontconfig, X11, and the script interpreter    | Nothing. It draws with the fonts of macOS                      |
-| pango         | FreeType, fontconfig, X11, and the programs              | The configuration files of fontconfig                          |
-| harfbuzz      | FreeType, ICU, and the libraries for subsets and drawing | Nothing. Pango does not use them                               |
-| pcre2         | The libraries for UTF-16 and UTF-32                      | Nothing. GLib does not use them                                |
+| Package       | What is left out                                            | What a user of Emacs loses                                     |
+| ------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| sqlite        | `fts3_tokenizer` with values in the text of the SQL         | Only this form, which SQLite calls unsafe. Bound values work   |
+| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`           | SQL that uses these                                            |
+| libtiff       | JBIG                                                        | TIFF files with this kind of compression, mostly from fax      |
+| libjpeg-turbo | The TurboJPEG API                                           | Nothing. Emacs uses the API of libjpeg                         |
+| libwebp       | libwebpmux, which writes animations, and libwebpdecoder     | Nothing. Emacs only reads WebP                                 |
+| lcms2         | The plugins with the GPL license                            | Some speed                                                     |
+| libxml2       | Compressed files, and ICU                                   | Encodings that only ICU knows. Emacs passes the text itself    |
+| gnutls        | Brotli and Zstandard for certificates                       | Nothing. A server then sends them with zlib, or not compressed |
+| gnutls        | DANE, TPM, and the C++ library                              | Nothing. Emacs does not use them                               |
+| p11-kit       | The trust module, the server, and the programs              | Nothing. That application did not have them                    |
+| dbus          | The bus, its programs, and the start through X11            | Nothing. The bus always came from another package              |
+| librsvg       | `rsvg-convert`, and the plugin for gdk-pixbuf               | Nothing                                                        |
+| glib          | Translations, the programs, libgirepository, and libgthread | Nothing                                                        |
+| gdk-pixbuf    | All formats except for PNG and JPEG                         | Nothing. Only librsvg uses it, for finished pictures           |
+| cairo         | FreeType, fontconfig, X11, and the script interpreter       | Nothing. It draws with the fonts of macOS                      |
+| pango         | FreeType, fontconfig, X11, and the programs                 | The configuration files of fontconfig                          |
+| harfbuzz      | FreeType, ICU, and the libraries for subsets and drawing    | Nothing. Pango does not use them                               |
+| pcre2         | The libraries for UTF-16 and UTF-32                         | Nothing. GLib does not use them                                |

@@ -12,18 +12,7 @@ export const cairo: PackageRecipe = {
     directory: "cairo-1.18.6",
   },
   patches: ["tests-macos.patch"],
-  licenses: [
-    "COPYING",
-    "COPYING-LGPL-2.1",
-    "COPYING-MPL-1.1",
-    // Parts of the library have another license, which is only in these files.
-    "src/cairo-freelist.c",
-    "src/cairo-mono-scan-converter.c",
-    "src/cairo-pattern.c",
-    "src/cairo-time-private.h",
-    "src/cairo-time.c",
-    "src/cairo-tor-scan-converter.c",
-  ],
+  licenses: ["COPYING", "COPYING-LGPL-2.1", "COPYING-MPL-1.1", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -68,7 +57,8 @@ export const cairo: PackageRecipe = {
     "cairo-svg.pc",
     "cairo-tee.pc",
   ],
-  async build({ meson, prefix, run }) {
+  async build({ meson, prefix, run, writeNotices }) {
+    await writeNotices(["src", "util/cairo-gobject"]);
     await meson({
       configure: [
         "-Dquartz=enabled",

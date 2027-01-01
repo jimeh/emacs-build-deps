@@ -15,7 +15,7 @@ export const gdkPixbuf: PackageRecipe = {
     "no-translations.patch",
     "tests-macos.patch",
   ],
-  licenses: ["COPYING"],
+  licenses: ["COPYING", "NOTICES.txt"],
   platforms: ["macos-arm64", "macos-x86_64"],
   hostTools: ["python3"],
   downloadedTools: {
@@ -28,7 +28,8 @@ export const gdkPixbuf: PackageRecipe = {
   libraries: [{ file: "libgdk_pixbuf-2.0.0.dylib", links: ["libgdk_pixbuf-2.0.dylib"] }],
   headers: ["gdk-pixbuf-2.0"],
   pkgConfig: ["gdk-pixbuf-2.0.pc"],
-  async build({ meson }) {
+  async build({ meson, writeNotices }) {
+    await writeNotices(["gdk-pixbuf"]);
     await meson({
       configure: [
         // Emacs only gets finished images of librsvg from this library. These two formats are
