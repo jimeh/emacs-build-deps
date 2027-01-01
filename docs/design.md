@@ -159,6 +159,7 @@ too.
 | zstd         | The tests of the library, with less time for random input, and without the program                                                   |
 | sqlite       | Runs statements with full-text search and an R-tree, and compares the result                                                         |
 | tree-sitter  | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library                                                 |
+| jansson      | The tests. The one that compares the exported symbols with a list skips itself, because it looks for a library with the ending `.so` |
 | libunistring | All tests. A patch changes a letter in the input of eight, because of [the iconv of macOS](packages.md#libunistring-and-libidn2)     |
 | p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these   |
 | gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                  |

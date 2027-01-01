@@ -106,6 +106,8 @@ link webp libwebpdemux
 link lcms lcms2
 link sqlite sqlite3
 link xml libxml-2.0
+# Emacs 27 to 29 ask for this version.
+link json 'jansson >= 2.7'
 link tls gnutls
 link dbus dbus-1
 link pkcs11 p11-kit-1
@@ -132,6 +134,8 @@ run sqlite "$work/extension"
 loaded sqlite libsqlite3.0.dylib
 run xml "$here/fixture-catalog.xml"
 loaded xml libxml2.16.dylib
+run json
+loaded json libjansson.4.dylib
 
 run svg "$here/fixture.svg" "$work/svg.png"
 for library in librsvg-2.2 libcairo.2 libcairo-gobject.2 libdav1d.7 libfribidi.0 libgdk_pixbuf-2.0.0 \

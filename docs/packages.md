@@ -276,6 +276,15 @@ Some settings are not the usual ones, but the same as in Nix:
 - It looks for the default catalog in `/etc/xml/catalog`, which macOS does not have. `XML_CATALOG_FILES` can name
   others.
 
+## Jansson
+
+Only Emacs 27 to 29 use Jansson, to read and write JSON. Emacs 30 and later have their own code for that.
+
+Since version 2.15.1, Jansson does not write JSON with more than 2048 levels of arrays and objects. Older versions
+already refused to read that. By default, Emacs stops earlier, with the error `json-object-too-deep`, because
+`max-lisp-eval-depth` is 800 or 1600. If it is higher than 2048, `json-serialize` and `json-insert` can stop with the
+error `json-out-of-memory` instead.
+
 ## libunistring and libidn2
 
 Both use the iconv of macOS. Since macOS 14.4, it replaces a character that the other encoding does not have with a

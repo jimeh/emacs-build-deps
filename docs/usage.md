@@ -96,7 +96,8 @@ for Tree-sitter, which has no dependencies.
 
 1. Choose packages from the table in the [README](../README.md#packages). By default, `configure`
    only stops if GnuTLS is missing. Without one of the others, it continues. It turns off a feature,
-   or for SQLite, libxml2, and zlib uses the library of macOS.
+   or for SQLite, libxml2, and zlib uses the library of macOS. Only Emacs 27 to 29 use jansson. Later
+   versions read and write JSON without a library.
 2. Unpack them into one prefix, with the packages that the column "Also unpack" names.
 3. Give the prefix to the `configure` script of Emacs. Emacs 29 also needs the option
    `--with-native-compilation` to use libgccjit. Later versions use it by default.
