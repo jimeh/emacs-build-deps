@@ -1,0 +1,82 @@
+Marks tests as incomplete that Pango cannot pass with the fonts of CoreText, as it does itself for
+other tests. Without this patch, they also fail outside of this build.
+- "test-font-data" adds a font from a file, which Pango cannot do with CoreText.
+- "features-and-variants" and "features-and-variants2" need small caps, which it also cannot do.
+- "lifecycle" asks a font for its face after the font map is gone. A font of CoreText does not keep
+  its font map.
+This patch can go away when upstream marks these tests itself, or when Pango can do this.
+--- a/tests/test-font-data.c
++++ b/tests/test-font-data.c
+@@ -134,7 +134,7 @@
+   fontmap = get_font_map_with_boxes ();
+   if (!fontmap)
+     {
+-      g_test_fail_printf ("Failed to get a fontmap with Boxes");
++      g_test_incomplete ("Failed to get a fontmap with Boxes");
+       return;
+     }
+ 
+@@ -297,7 +297,7 @@
+   fontmap = get_font_map_with_boxes ();
+   if (!fontmap)
+     {
+-      g_test_fail_printf ("Failed to get a fontmap with Boxes");
++      g_test_incomplete ("Failed to get a fontmap with Boxes");
+       return;
+     }
+ 
+@@ -375,7 +375,7 @@
+   fontmap = get_font_map_with_boxes ();
+   if (!fontmap)
+     {
+-      g_test_fail_printf ("Failed to get a fontmap with Boxes");
++      g_test_incomplete ("Failed to get a fontmap with Boxes");
+       return;
+     }
+ 
+--- a/tests/test-font.c
++++ b/tests/test-font.c
+@@ -297,6 +297,14 @@
+   PangoFontDescription *desc3a;
+ 
+   fontmap = get_font_map_with_cantarell ();
++  if (strcmp (G_OBJECT_TYPE_NAME (fontmap), "PangoCairoCoreTextFontMap") == 0)
++    {
++      g_test_incomplete_printf ("Small Caps support needs to be added to %s",
++                                G_OBJECT_TYPE_NAME (fontmap));
++      g_object_unref (fontmap);
++      return;
++    }
++
+   context = pango_font_map_create_context (fontmap);
+ 
+   desc1 = pango_font_description_from_string ("Cantarell Small-Caps 14");
+@@ -350,6 +358,14 @@
+   PangoFontDescription *desc3a;
+ 
+   fontmap = get_font_map_with_cantarell ();
++  if (strcmp (G_OBJECT_TYPE_NAME (fontmap), "PangoCairoCoreTextFontMap") == 0)
++    {
++      g_test_incomplete_printf ("Small Caps support needs to be added to %s",
++                                G_OBJECT_TYPE_NAME (fontmap));
++      g_object_unref (fontmap);
++      return;
++    }
++
+   context = pango_font_map_create_context (fontmap);
+ 
+   desc1 = pango_font_description_from_string ("Cantarell Small-Caps 14 #onum=1");
+@@ -1218,6 +1234,13 @@
+   hb_font_t *hb_font1, *hb_font2;
+ 
+   fontmap = pango_cairo_font_map_new ();
++  if (strcmp (G_OBJECT_TYPE_NAME (fontmap), "PangoCairoCoreTextFontMap") == 0)
++    {
++      g_test_incomplete_printf ("A font of %s does not keep its font map",
++                                G_OBJECT_TYPE_NAME (fontmap));
++      g_object_unref (fontmap);
++      return;
++    }
+ 
+   context = pango_font_map_create_context (fontmap);
+   desc = pango_font_description_from_string ("Sans 11");

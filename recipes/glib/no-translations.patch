@@ -1,0 +1,95 @@
+Replaces libintl, which macOS does not have, with functions that return the English text. GLib
+takes it as its subproject proxy-libintl, which its build uses when there is no libintl. The
+headers for other packages only need it where it exists. This patch can go away if the package
+gets translations.
+--- /dev/null
++++ b/subprojects/proxy-libintl-0.5/meson.build
+@@ -0,0 +1,3 @@
++project('no-libintl', 'c', version: '0.5')
++
++intl_dep = declare_dependency(include_directories: include_directories('.'))
+--- /dev/null
++++ b/subprojects/proxy-libintl-0.5/libintl.h
+@@ -0,0 +1,52 @@
++/* The functions of libintl, without translations. They return the English text. */
++#pragma once
++
++__attribute__((format_arg(1)))
++static inline char *gettext(const char *msgid) {
++  return (char *) msgid;
++}
++
++__attribute__((format_arg(2)))
++static inline char *dgettext(const char *domain, const char *msgid) {
++  (void) domain;
++  return (char *) msgid;
++}
++
++__attribute__((format_arg(2)))
++static inline char *dcgettext(const char *domain, const char *msgid, int category) {
++  (void) domain;
++  (void) category;
++  return (char *) msgid;
++}
++
++__attribute__((format_arg(1))) __attribute__((format_arg(2)))
++static inline char *ngettext(const char *msgid1, const char *msgid2, unsigned long n) {
++  return (char *) (n == 1 ? msgid1 : msgid2);
++}
++
++__attribute__((format_arg(2))) __attribute__((format_arg(3)))
++static inline char *dngettext(const char *domain, const char *msgid1, const char *msgid2, unsigned long n) {
++  (void) domain;
++  return (char *) (n == 1 ? msgid1 : msgid2);
++}
++
++__attribute__((format_arg(2))) __attribute__((format_arg(3)))
++static inline char *dcngettext(const char *domain, const char *msgid1, const char *msgid2, unsigned long n, int category) {
++  (void) domain;
++  (void) category;
++  return (char *) (n == 1 ? msgid1 : msgid2);
++}
++
++static inline char *textdomain(const char *domain) {
++  return (char *) domain;
++}
++
++static inline char *bindtextdomain(const char *domain, const char *directory) {
++  (void) domain;
++  return (char *) directory;
++}
++
++static inline char *bind_textdomain_codeset(const char *domain, const char *codeset) {
++  (void) domain;
++  return (char *) codeset;
++}
+--- a/glib/gi18n.h
++++ b/glib/gi18n.h
+@@ -22,10 +22,14 @@
+ 
+ #include <glib.h>
+ 
+-#include <libintl.h>
+ #include <string.h>
+ 
++#if __has_include(<libintl.h>)
++#include <libintl.h>
+ #define  _(String) gettext (String)
++#else
++#define  _(String) ((char *) g_dgettext (NULL, String))
++#endif
+ #define Q_(String) g_dpgettext (NULL, String, 0)
+ #define N_(String) (String)
+ #define C_(Context,String) g_dpgettext (NULL, Context "\004" String, strlen (Context) + 1)
+--- a/glib/gi18n-lib.h
++++ b/glib/gi18n-lib.h
+@@ -22,7 +22,9 @@
+ 
+ #include <glib.h>
+ 
++#if __has_include(<libintl.h>)
+ #include <libintl.h>
++#endif
+ #include <string.h>
+ 
+ #ifndef GETTEXT_PACKAGE

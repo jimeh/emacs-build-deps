@@ -1,0 +1,52 @@
+Builds the static library with Cargo itself instead of cargo-c, which has no program for Intel
+Macs. Meson makes the shared library, the .pc file, and the list of its symbols in both cases.
+The static library has debug information of Rust's standard library. The option -S keeps the linker
+from writing the path of the build into the shared library for it. This patch is always needed.
+--- a/meson.build
++++ b/meson.build
+@@ -25,7 +25,6 @@
+ cargo_cbuild_version = '0.10.10'
+ cargo = find_program('cargo', version:'>= @0@'.format(msrv))
+ cargo_wrapper = find_program('meson/cargo_wrapper.py', native: true)
+-cargo_c = find_program('cargo-cbuild', version:'>= @0@'.format(cargo_cbuild_version)) # https://github.com/lu-zero/cargo-c
+ rustc = find_program('rustc', version:'>= @0@'.format(msrv))
+ makedef = find_program('meson/makedef.py', native: true)
+ 
+--- a/meson/cargo_wrapper.py
++++ b/meson/cargo_wrapper.py
+@@ -145,10 +145,8 @@
+         cargo_cmd.extend(["+%s-%s" % (args.toolchain_version, args.target)])
+ 
+ if args.command == "cbuild":
+-    cargo_cmd.extend(["cbuild", "--locked"])
+-    library_type = "staticlib" if args.extension in ("a", "lib") else "cdylib"
+-    cargo_cmd.extend(cargo_prefixes)
+-    cargo_cmd.extend(["--library-type", library_type])
++    cargo_cmd.extend(["rustc", "--locked", "--lib", "--crate-type", "staticlib"])
++    features.append("capi")
+ elif args.command == "test":
+     cargo_cmd.extend(["test", "--locked", "--no-fail-fast", "--color=always"])
+     if 'librsvg' in args.packages:
+@@ -196,8 +194,10 @@
+ if args.command in ["cbuild", "build"]:
+     # Copy so/dll/etc files to build dir
+     if args.extension:
+-        for f in cargo_target_dir.glob(f"**/{buildtype}/*.{args.extension}"):
+-            shutil.copy(f, args.current_build_dir)
++        shutil.copy(
++            cargo_target_output_dir / buildtype / "liblibrsvg_c.a",
++            args.current_build_dir / "librsvg_2.a",
++        )
+     # Copy binary and, if applicable, the corresponding .pdb file, to build dir
+     else:
+         binary = Path(cargo_target_output_dir / buildtype / args.bin)
+--- a/rsvg/meson.build
++++ b/rsvg/meson.build
+@@ -190,6 +190,7 @@
+ # intra-library PLT jumps, if available.
+ strip_link_args = cc.get_supported_link_arguments(
+   '-Wl,-dead_strip',
++  '-Wl,-S',
+   '-Wl,--gc-sections',
+   '-Wl,-Bsymbolic-functions',
+ )

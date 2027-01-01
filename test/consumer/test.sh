@@ -108,6 +108,7 @@ link xml libxml-2.0
 link tls gnutls
 link dbus dbus-1
 link pkcs11 p11-kit-1
+link svg librsvg-2.0
 
 # From here on, the first place of the libraries is gone.
 mv "$prefix" "$moved"
@@ -130,6 +131,13 @@ run sqlite "$work/extension"
 loaded sqlite libsqlite3.0.dylib
 run xml "$here/fixture-catalog.xml"
 loaded xml libxml2.16.dylib
+
+run svg "$here/fixture.svg" "$work/svg.png"
+for library in librsvg-2.2 libcairo.2 libcairo-gobject.2 libdav1d.7 libfribidi.0 libgdk_pixbuf-2.0.0 \
+  libgio-2.0.0 libglib-2.0.0 libgobject-2.0.0 libgraphite2.3 libharfbuzz.0 libpango-1.0.0 \
+  libpangocairo-1.0.0 libpcre2-8.0 libpixman-1.0 libthai.0; do
+  loaded svg "$library.dylib"
+done
 
 # giflib has no .pc file.
 compile gif "-I$prefix/include" "-L$prefix/lib" -lgif "-Wl,-rpath,$prefix/lib"
@@ -155,6 +163,8 @@ harden() {
 harden pkcs11 --entitlements "$here/pkcs11.entitlements"
 compile module -dynamiclib "-I$prefix/include/p11-kit-1"
 run pkcs11 "$work/module"
+harden svg --entitlements "$here/pkcs11.entitlements"
+run svg "$here/fixture.svg" "$work/svg.png"
 compile closure -lffi
 harden closure
 run closure

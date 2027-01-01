@@ -1,0 +1,21 @@
+Leaves out the six tests that compare the result with a stored one. They need fontTools for
+Python. The other tests use the same fonts. This patch is always needed.
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -117,10 +117,10 @@
+ feattest(charis_feat charis_r_gr.ttf)
+ feattest(scher_feat Scheherazadegr.ttf)
+ 
+-cmptest(padaukcmp1 Padauk.ttf my_HeadwordSyllables.txt)
+-cmptest(chariscmp1 charis_r_gr.ttf udhr_eng.txt)
+-cmptest(chariscmp2 charis_r_gr.ttf udhr_yor.txt)
+-cmptest(annacmp1 Annapurnarc2.ttf udhr_nep.txt)
+-cmptest(schercmp1 Scheherazadegr.ttf udhr_arb.txt -r)
+-cmptest(awamicmp1 AwamiNastaliq-Regular.ttf awami_tests.txt -r -e 1)
++#cmptest(padaukcmp1 Padauk.ttf my_HeadwordSyllables.txt)
++#cmptest(chariscmp1 charis_r_gr.ttf udhr_eng.txt)
++#cmptest(chariscmp2 charis_r_gr.ttf udhr_yor.txt)
++#cmptest(annacmp1 Annapurnarc2.ttf udhr_nep.txt)
++#cmptest(schercmp1 Scheherazadegr.ttf udhr_arb.txt -r)
++#cmptest(awamicmp1 AwamiNastaliq-Regular.ttf awami_tests.txt -r -e 1)
+ #cmptest(awamicmp2 Awami_compressed_test.ttf awami_tests.txt -r -e 1)

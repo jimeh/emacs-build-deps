@@ -1,0 +1,49 @@
+Puts the dictionary into the library. Otherwise the library contains the path of the prefix, and
+finds no dictionary in another place. LIBTHAI_DICTDIR still works. The recipe puts the file
+beside the code. The tests use this dictionary too. This patch is always needed.
+--- a/src/thbrk/brk-common.c
++++ b/src/thbrk/brk-common.c
+@@ -35,6 +35,10 @@
+ 
+ #define DICT_NAME   "thbrk"
+ 
++static const unsigned char embedded_dict[] = {
++#embed "thbrk.tri"
++};
++
+ static char *
+ full_path (const char *path, const char *name, const char *ext)
+ {
+@@ -62,9 +66,14 @@
+         }
+     }
+ 
+-    /* Then, fall back to default DICT_DIR macro */
++    /* Then, fall back to the dictionary in the library */
+     if (!dict_trie) {
+-        dict_trie = trie_new_from_file (DICT_DIR "/" DICT_NAME ".tri");
++        FILE *file = fmemopen ((void *) embedded_dict, sizeof (embedded_dict),
++                               "r");
++        if (LIKELY (file)) {
++            dict_trie = trie_fread (file);
++            fclose (file);
++        }
+     }
+ 
+     return dict_trie;
+--- a/tests/test-thwbrk.sh
++++ b/tests/test-thwbrk.sh
+@@ -3,4 +3,4 @@
+ srcdir=${srcdir-.}
+ top_builddir=${top_builddir-.}
+ 
+-LIBTHAI_DICTDIR=${top_builddir}/data $top_builddir/tests/test_thwbrk
++$top_builddir/tests/test_thwbrk
+--- a/tests/test-thbrk.sh
++++ b/tests/test-thbrk.sh
+@@ -3,4 +3,4 @@
+ srcdir=${srcdir-.}
+ top_builddir=${top_builddir-.}
+ 
+-LIBTHAI_DICTDIR=${top_builddir}/data $top_builddir/tests/test_thbrk
++$top_builddir/tests/test_thbrk

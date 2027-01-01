@@ -1,0 +1,89 @@
+Makes the tests work on macOS, without FreeType and Ghostscript.
+- They only draw into images in memory, as librsvg does. Other targets need more programs.
+- Some tests are allowed to fail. The project has a list of these for its own CI. This adds:
+  - Tests with text. They compare it with pictures of other fonts than those of macOS.
+  - coverage-intersecting-triangles, dithergradient, extended-blend-alpha-mask, extended-blend-mask,
+    and radial-gradient-source. Their pictures are out of date: cairo 1.18.2 from Nixpkgs draws the
+    same bytes as this version, and also fails.
+This patch is needed as long as the tests have no pictures for the fonts of macOS.
+--- a/.gitlab-ci/ignore-image-argb32.txt
++++ b/.gitlab-ci/ignore-image-argb32.txt
+@@ -1,21 +1,65 @@
++clear
++clip-operator
+ clip-text
++coverage-intersecting-triangles
+ culled-glyphs
++dithergradient
++extended-blend-alpha-mask
++extended-blend-mask
++font-matrix-translation
+ ft-show-glyphs-positioning
+ ft-text-vertical-layout-type1
+ ft-text-vertical-layout-type3
++glyph-cache-pressure
++glyph-path
++halo
+ halo-transform
++inverse-text
++large-font
++operator-clear
++operator-source
++operator-www
+ overlapping-glyphs
++partial-clip-text-bottom
++partial-clip-text-left
++partial-clip-text-right
++partial-clip-text-top
++pthread-show-text
++radial-gradient-source
++record-select-font-face
++record-text-transform
+ record1414x-select-font-face
+ record1414x-text-transform
++record2x-select-font-face
++record2x-text-transform
++record90-select-font-face
++record90-text-transform
++recordflip-select-font-face
++recordflip-text-transform
++recordflip-whole-select-font-face
++recordflip-whole-text-transform
++select-font-face
+ show-glyphs-advance
++show-text-current-point
++smask
++smask-text
++smp-glyph
+ subsurface
+ subsurface-scale
++text-antialias-gray
++text-antialias-none
+ text-antialias-subpixel
+ text-antialias-subpixel-bgr
+ text-antialias-subpixel-rgb
+ text-antialias-subpixel-vbgr
+ text-antialias-subpixel-vrgb
++text-glyph-range
+ text-pattern
+ text-rotate
++text-transform
+ text-unhinted-metrics
++unbounded-operator
++user-font-color
+ user-font-mask
++user-font-proxy
++user-font-rescale
+--- a/test/meson.build
++++ b/test/meson.build
+@@ -698,6 +698,10 @@
+ env = environment()
+ 
+ env.set('srcdir', meson.current_source_dir())
++env.set('CAIRO_TEST_TARGET', 'image')
++env.set('CAIRO_TEST_TARGET_FORMAT', 'rgba')
++env.set('CAIRO_TEST_IGNORE_image_argb32',
++  ','.join(fs.read('../.gitlab-ci/ignore-image-argb32.txt').split()))
+ 
+ test('cairo', exe,
+   timeout: 60 * 60,

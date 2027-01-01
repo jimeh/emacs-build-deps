@@ -57,6 +57,9 @@ when it can go away.
 An update of libpng has to wait until the project libpng-apng has a patch for that version. An update of
 GCC needs the branch for Apple silicon of the new version.
 
+An update of glib or libdatrie also needs the new version in [`tools.ts`](../src/build/macos/tools.ts). Other
+packages use programs from the same source: `glib-tools` and `trietool`.
+
 To publish the same version again, for example with another patch, raise only its `revision`. The build
 stops if the recipe of a published package declares something else without that.
 
@@ -65,6 +68,8 @@ stops if the recipe of a published package declares something else without that.
 - A failed build keeps its work directory in `.build/work`.
 - If a check finds a function that is too new, or a symbol that no header declares,
   [Functions that are too new](design.md#functions-that-are-too-new) says what to do.
+- If a test of a new package takes long, look at its memory. On macOS, a test can fill the whole disk with swap
+  files. [Two tests of gdk-pixbuf](design.md#tests-that-use-too-much-memory) did.
 - If tests of GnuTLS fail with `Server ... did not come up`, look at the program that started the build.
   Many of these tests ask `netstat` if their server listens. On macOS 27, `netstat` leaves out these
   sockets if a program that started it, directly or not, has only an ad hoc signature. Then each of these
@@ -81,6 +86,10 @@ the source with its checksum, the dependencies, and the files to ship. Its funct
 
 Make a new field optional, and set it only where a package needs it. A field in every recipe
 would change the [data digest](design.md#which-packages-are-built) of every published package.
+
+A library in Rust names its `Cargo.lock` in the field `cargoLock`. The build then downloads the crates, so that
+Cargo needs no network. `writeCrateLicenses` collects their licenses, and the recipe has to ship both files.
+librsvg is the example.
 
 There are four kinds of things that a build can use, because they have different
 consequences:

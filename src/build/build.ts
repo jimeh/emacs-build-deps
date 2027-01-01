@@ -19,6 +19,7 @@ import {
   supportArchiveFiles,
 } from "./files.ts";
 import { inspectArchive } from "./macos/archives.ts";
+import { type Crate, fetchCrates, vendorCrates, writeCrateLicenses } from "./crates.ts";
 import { inspectLibraries, relocate } from "./macos/libraries.ts";
 import { sandbox, withShortPath } from "./macos/sandbox.ts";
 import {
@@ -57,7 +58,8 @@ export async function createBuilder(options: {
       for (const tool of Object.values(downloadedTools(request.recipe, request.platform))) {
         tools.push({ ...tool, file: await fetchSource(tool, options.sources) });
       }
-      return build({ ...options, ...request, toolchain, sourceFile, tools });
+      const crates = await fetchCrates(request.recipe, sourceFile, options.sources);
+      return build({ ...options, ...request, toolchain, sourceFile, tools, crates });
     },
   };
 }
@@ -69,6 +71,7 @@ type Build = BuildRequest & {
   toolchain: Toolchain;
   sourceFile: string;
   tools: readonly BuildTool[];
+  crates: readonly Crate[];
   commit: string;
   jobs: number;
 };
@@ -119,7 +122,19 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
   const inputs = await unpackInputs(options, runIsolated);
   const source = await unpackSource(options, runIsolated);
   const toolDirectories = await unpackTools(options.tools, work, runIsolated);
+  const libraries = Object.values(inputs).map((input) => `${input}/lib`);
+  await vendorCrates(options.crates, work, home, libraries, runIsolated);
   const flags = compilerFlags(options, arch, inputs);
+  const runInSource = (argv: readonly string[], cwd = source) =>
+    runIsolated(argv, cwd, {
+      CC: toolchain.cc,
+      CXX: toolchain.cxx,
+      MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
+      PATH: [...toolDirectories, toolchain.env.PATH].join(":"),
+      // Also those of indirect dependencies, because .pc files name each other.
+      PKG_CONFIG_LIBDIR: libraries.map((directory) => `${directory}/pkgconfig`).join(":"),
+      ...flags,
+    });
   await recipe.build(
     buildContext({
       source,
@@ -127,14 +142,8 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
       dependencies: Object.fromEntries(dependenciesOf(recipe).map((name) => [name, inputs[name]!])),
       jobs: options.jobs,
       platform,
-      run: (argv, cwd = source) =>
-        runIsolated(argv, cwd, {
-          CC: toolchain.cc,
-          CXX: toolchain.cxx,
-          MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
-          PATH: [...toolDirectories, toolchain.env.PATH].join(":"),
-          ...flags,
-        }),
+      run: runInSource,
+      writeCrateLicenses: (crates) => writeCrateLicenses(crates, source, work, runInSource),
     }),
   );
 
@@ -226,7 +235,7 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
   return finished;
 }
 
-type RunIsolated = (argv: readonly string[]) => Promise<void>;
+export type RunIsolated = (argv: readonly string[], cwd?: string) => Promise<void>;
 
 function inputOf({ inputs }: Build, name: string): Manifest {
   return inputs.find(({ recipe }) => recipe.name === name)!.manifest;
@@ -256,12 +265,13 @@ export async function unpackTools(
   runIsolated: RunIsolated,
 ): Promise<string[]> {
   const directories: string[] = [];
-  for (const [i, { file, directory, programs }] of tools.entries()) {
+  for (const [i, { file, directory, programs, prepare }] of tools.entries()) {
     const unpacked = join(work, "tools", `${i}`);
     await mkdir(unpacked, { recursive: true });
     const copy = join(work, "tools", basename(file));
     await copyFile(file, copy);
     await runIsolated(["/usr/bin/tar", "-xf", copy, "-C", unpacked]);
+    if (prepare) await runIsolated(["/bin/sh", "-ec", prepare], unpacked);
     const path = join(unpacked, directory);
     for (const program of programs) {
       if (!Bun.which(program, { PATH: path })) {

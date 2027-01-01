@@ -1,0 +1,68 @@
+Removes FreeType from the dependencies. The build wants it, but no code uses it on macOS, where
+Pango gets its fonts from CoreText. The tests only print its version. This patch can go away when upstream makes it optional.
+--- a/meson.build
++++ b/meson.build
+@@ -78,20 +78,7 @@
+                             version: dav1d_required,
+                             method: 'pkg-config',
+                             required: get_option('avif'))
+-freetype2_dep  = dependency('freetype2',
+-                            version: freetype2_required,
+-                            method: 'pkg-config',
+-                            required: false)
+-
+-# Try again using CMake, as Windows builds of FreeType might not
+-# come with pkg-config files; sadly, pkg-config and CMake use
+-# different version schemes for FreeType
+-if not freetype2_dep.found()
+-  freetype2_dep  = dependency('FreeType',
+-                              version: ft2_cmake_required,
+-                              method: 'cmake',
+-                              fallback: ['freetype2', 'freetype_dep'])
+-endif
++freetype2_dep  = dependency('', required: false)
+ pixbuf_dep     = dependency('gdk-pixbuf-2.0',
+                             version: gdk_pixbuf_required,
+                             required: get_option('pixbuf'),
+--- a/rsvg/Cargo.toml
++++ b/rsvg/Cargo.toml
+@@ -22,7 +22,6 @@
+ cairo-pdf = { version = "1.18", optional = true }
+ cairo-ps = { version = "1.18", optional = true }
+ cairo-svg = { version = "1.18", optional = true }
+-freetype2 = "20.0.14"
+ gio = { name = "gio-2.0", version = "2.24" }
+ glib = { name = "glib-2.0", version = "2.50" }
+ harfbuzz = "2.0"
+--- a/librsvg-c/tests-c/test-utils.c
++++ b/librsvg-c/tests-c/test-utils.c
+@@ -10,9 +10,6 @@
+ #if !PANGO_VERSION_CHECK (1, 44, 0)
+ # include <hb.h>
+ #endif
+-
+-#include <ft2build.h>
+-#include FT_FREETYPE_H
+ 
+ 
+ /* Compare two buffers, returning the number of pixels that are
+@@ -238,18 +235,10 @@
+ void
+ test_utils_print_dependency_versions (void)
+ {
+-    FT_Library ft_lib;
+-    FT_Int ft_major = 0;
+-    FT_Int ft_minor = 0;
+-    FT_Int ft_patch = 0;
+-
+-    FT_Init_FreeType (&ft_lib);
+-    FT_Library_Version (ft_lib, &ft_major, &ft_minor, &ft_patch);
+-    FT_Done_FreeType (ft_lib);
++
+ 
+     g_test_message ("Cairo version:    %s", cairo_version_string ());
+     g_test_message ("Pango version:    %s", pango_version_string ());
+-    g_test_message ("Freetype version: %d.%d.%d", ft_major, ft_minor, ft_patch);
+ #if PANGO_VERSION_CHECK (1, 44, 0)
+     g_test_message ("Harfbuzz version: %s", hb_version_string ());
+ #else

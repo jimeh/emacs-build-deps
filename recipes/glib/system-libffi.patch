@@ -1,0 +1,35 @@
+Takes libffi from macOS, which has no .pc file for it and keeps its headers in ffi/. This patch is
+always needed.
+--- a/meson.build
++++ b/meson.build
+@@ -2299,7 +2299,7 @@
+ gvdb_dep = dependency('gvdb')
+ 
+ libm = cc.find_library('m', required : false)
+-libffi_dep = dependency('libffi', version : '>= 3.0.0', default_options: {'werror': false, 'tests': false, 'doc': false})
++libffi_dep = cc.find_library('ffi')
+ 
+ libz_dep = dependency('zlib')
+ 
+--- a/gobject/gclosure.c
++++ b/gobject/gclosure.c
+@@ -27,7 +27,7 @@
+ #include "../glib/gvalgrind.h"
+ #include <string.h>
+ 
+-#include <ffi.h>
++#include <ffi/ffi.h>
+ 
+ #include "gclosure.h"
+ #include "gboxed.h"
+--- a/girepository/girffi.h
++++ b/girepository/girffi.h
+@@ -27,7 +27,7 @@
+ #error "Only <girepository.h> can be included directly."
+ #endif
+ 
+-#include <ffi.h>
++#include <ffi/ffi.h>
+ #include "girepository.h"
+ 
+ G_BEGIN_DECLS

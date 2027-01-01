@@ -28,22 +28,23 @@ Nothing in the archives is specific to Emacs, so other applications can use them
 These are the libraries that Emacs itself uses. All of them support macOS 12 or newer, on arm64
 and x86_64.
 
-| Package                                                   | Version            | What Emacs uses it for  | Also unpack                                                 |
-| --------------------------------------------------------- | ------------------ | ----------------------- | ----------------------------------------------------------- |
-| [libgccjit](https://gcc.gnu.org/onlinedocs/jit/)          | 16.2.0             | Native compilation      | gmp, mpc, mpfr, zlib                                        |
-| [tree-sitter](https://tree-sitter.github.io/tree-sitter/) | 0.25.10 and 0.27.3 | Tree-sitter modes       |                                                             |
-| [gnutls](https://www.gnutls.org)                          | 3.8.14             | TLS connections         | gmp, libidn2, libtasn1, libunistring, nettle, p11-kit, zlib |
-| [dbus](https://www.freedesktop.org/wiki/Software/dbus/)   | 1.16.6             | D-Bus. Only libdbus     |                                                             |
-| [sqlite](https://www.sqlite.org)                          | 3.55.0             | SQLite, with extensions |                                                             |
-| [libxml2](https://gitlab.gnome.org/GNOME/libxml2)         | 2.15.4             | HTML and XML            |                                                             |
-| [zlib](https://zlib.net)                                  | 1.4                | Decompression           |                                                             |
-| [gmp](https://gmplib.org)                                 | 6.3.0              | Large integers          |                                                             |
-| [lcms2](https://www.littlecms.com)                        | 2.20               | Color calculations      |                                                             |
-| [libwebp](https://developers.google.com/speed/webp)       | 1.6.0              | WebP images             |                                                             |
-| [libpng](http://www.libpng.org/pub/png/libpng.html)       | 1.6.59             | PNG images \*           | zlib                                                        |
-| [libjpeg-turbo](https://libjpeg-turbo.org)                | 3.2.2              | JPEG images \*          |                                                             |
-| [giflib](https://giflib.sourceforge.net)                  | 6.1.3              | GIF images \*           |                                                             |
-| [libtiff](https://libtiff.gitlab.io/libtiff/)             | 4.7.2              | TIFF images \*          | lerc, libdeflate, libjpeg-turbo, libwebp, xz, zlib, zstd    |
+| Package                                                   | Version            | What Emacs uses it for  | Also unpack                                                                                                                                  |
+| --------------------------------------------------------- | ------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| [libgccjit](https://gcc.gnu.org/onlinedocs/jit/)          | 16.2.0             | Native compilation      | gmp, mpc, mpfr, zlib                                                                                                                         |
+| [tree-sitter](https://tree-sitter.github.io/tree-sitter/) | 0.25.10 and 0.27.3 | Tree-sitter modes       |                                                                                                                                              |
+| [gnutls](https://www.gnutls.org)                          | 3.8.14             | TLS connections         | gmp, libidn2, libtasn1, libunistring, nettle, p11-kit, zlib                                                                                  |
+| [dbus](https://www.freedesktop.org/wiki/Software/dbus/)   | 1.16.6             | D-Bus. Only libdbus     |                                                                                                                                              |
+| [sqlite](https://www.sqlite.org)                          | 3.55.0             | SQLite, with extensions |                                                                                                                                              |
+| [libxml2](https://gitlab.gnome.org/GNOME/libxml2)         | 2.15.4             | HTML and XML            |                                                                                                                                              |
+| [zlib](https://zlib.net)                                  | 1.4                | Decompression           |                                                                                                                                              |
+| [gmp](https://gmplib.org)                                 | 6.3.0              | Large integers          |                                                                                                                                              |
+| [lcms2](https://www.littlecms.com)                        | 2.20               | Color calculations      |                                                                                                                                              |
+| [libwebp](https://developers.google.com/speed/webp)       | 1.6.0              | WebP images             |                                                                                                                                              |
+| [librsvg](https://gitlab.gnome.org/GNOME/librsvg)         | 2.62.4             | SVG images              | cairo, dav1d, fribidi, gdk-pixbuf, glib, graphite2, harfbuzz, libdatrie, libjpeg-turbo, libpng, libthai, libxml2, pango, pcre2, pixman, zlib |
+| [libpng](http://www.libpng.org/pub/png/libpng.html)       | 1.6.59             | PNG images \*           | zlib                                                                                                                                         |
+| [libjpeg-turbo](https://libjpeg-turbo.org)                | 3.2.2              | JPEG images \*          |                                                                                                                                              |
+| [giflib](https://giflib.sourceforge.net)                  | 6.1.3              | GIF images \*           |                                                                                                                                              |
+| [libtiff](https://libtiff.gitlab.io/libtiff/)             | 4.7.2              | TIFF images \*          | lerc, libdeflate, libjpeg-turbo, libwebp, xz, zlib, zstd                                                                                     |
 
 \* By default, Emacs decodes these images with macOS instead.
 [Image libraries](docs/packages.md#image-libraries) has the option that changes this.

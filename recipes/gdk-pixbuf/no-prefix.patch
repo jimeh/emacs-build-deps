@@ -1,0 +1,37 @@
+Replaces the paths of the prefix in the library. It looks there for more image formats, which the
+package does not have. GDK_PIXBUF_MODULE_FILE still works. Also removes the variables of the .pc
+file that name these formats and programs. This patch is always needed.
+--- a/gdk-pixbuf/meson.build
++++ b/gdk-pixbuf/meson.build
+@@ -66,13 +66,13 @@
+   '-DG_LOG_STRUCTURED=1',
+   '-DG_LOG_DOMAIN="GdkPixbuf"',
+   '-DGDK_PIXBUF_COMPILATION',
+-  '-DGDK_PIXBUF_PREFIX="@0@"'.format(gdk_pixbuf_prefix),
+-  '-DGDK_PIXBUF_LOCALEDIR="@0@"'.format(gdk_pixbuf_localedir),
+-  '-DGDK_PIXBUF_LIBDIR="@0@"'.format(gdk_pixbuf_libdir),
++  '-DGDK_PIXBUF_PREFIX="/var/empty"',
++  '-DGDK_PIXBUF_LOCALEDIR="/var/empty"',
++  '-DGDK_PIXBUF_LIBDIR="/var/empty"',
+   '-DGDK_PIXBUF_BINARY_VERSION="@0@"'.format(gdk_pixbuf_binary_version),
+   '-DGDK_PIXBUF_ENABLE_BACKEND',
+-  '-DPIXBUF_LIBDIR="@0@"'.format(gdk_pixbuf_loaderdir),
+-  '-DBUILT_MODULES_DIR="@0@"'.format(meson.current_build_dir()),
++  '-DPIXBUF_LIBDIR="/var/empty"',
++  '-DBUILT_MODULES_DIR="/var/empty"',
+ ]
+ 
+ gdk_pixbuf_api_path = join_paths(gdk_pixbuf_api_name, 'gdk-pixbuf')
+@@ -440,12 +440,6 @@
+   description: 'Image loading and scaling',
+   variables: [
+     'gdk_pixbuf_binary_version=@0@'.format(gdk_pixbuf_binary_version),
+-    'gdk_pixbuf_binarydir=${libdir}/@0@/@1@'.format(gdk_pixbuf_api_name, gdk_pixbuf_binary_version),
+-    'gdk_pixbuf_moduledir=${gdk_pixbuf_binarydir}/loaders',
+-    'gdk_pixbuf_cache_file=${gdk_pixbuf_binarydir}/loaders.cache',
+-    'gdk_pixbuf_csource=${bindir}/gdk-pixbuf-csource',
+-    'gdk_pixbuf_pixdata=${bindir}/gdk-pixbuf-pixdata',
+-    'gdk_pixbuf_query_loaders=${bindir}/gdk-pixbuf-query-loaders',
+   ],
+   requires: 'gobject-2.0',
+   subdirs: gdk_pixbuf_api_name,
