@@ -1,0 +1,56 @@
+Runs gnutls-cli-debug without the program `timeout`, which macOS only has since version 27.
+
+The limit of 30 minutes only matters if the program hangs. This changes only a test, so it can
+go when macOS 27 is the oldest system that builds this package, or when upstream looks for the
+program first, as it does in ocsp-must-staple-connection.sh.
+
+--- a/tests/gnutls-cli-debug.sh
++++ b/tests/gnutls-cli-debug.sh
+@@ -23,7 +23,6 @@
+ : ${srcdir=.}
+ : ${SERV=../src/gnutls-serv${EXEEXT}}
+ : ${DCLI=../src/gnutls-cli-debug${EXEEXT}}
+-: ${TIMEOUT=timeout}
+ OUTFILE=cli-debug.$$.tmp
+ TMPFILE=config.$$.tmp
+ LOGFILE="$(basename "$0" .sh).log"
+@@ -82,7 +81,6 @@
+ PID=$!
+ wait_server ${PID}
+ 
+-"$TIMEOUT" 1800 \
+ "${DCLI}" --attime "2017-08-9" -p "${PORT}" localhost >$OUTFILE 2>$LOGFILE  || fail ${PID} "gnutls-cli-debug run should have succeeded!"
+ 
+ kill ${PID}
+@@ -122,7 +120,6 @@
+ PID=$!
+ wait_server ${PID}
+ 
+-"$TIMEOUT" 1800 \
+ "${DCLI}" --attime "2017-08-9" -p "${PORT}" localhost >$OUTFILE 2>$LOGFILE  || fail ${PID} "gnutls-cli-debug run should have succeeded!"
+ 
+ kill ${PID}
+@@ -166,7 +163,6 @@
+ PID=$!
+ wait_server ${PID}
+ 
+-"$TIMEOUT" 1800 \
+ "${DCLI}" --attime "2017-08-9" -p "${PORT}" localhost >$OUTFILE 2>$LOGFILE  || fail ${PID} "gnutls-cli-debug run should have succeeded!"
+ 
+ kill ${PID}
+@@ -192,7 +188,6 @@
+ _EOF_
+ 
+ GNUTLS_SYSTEM_PRIORITY_FILE="${TMPFILE}" \
+-"$TIMEOUT" 1800 \
+ "${DCLI}" --attime "2017-08-9" -p "${PORT}" localhost >$OUTFILE 2>$LOGFILE  || fail ${PID} "gnutls-cli-debug run should have succeeded!"
+ 
+ kill ${PID}
+@@ -215,7 +210,6 @@
+ 	PID=$!
+ 	wait_server ${PID}
+ 
+-	"$TIMEOUT" 1800 \
+ 	"${DCLI}" --attime "2017-08-9" -p "${PORT}" localhost >$OUTFILE 2>$LOGFILE  || fail ${PID} "gnutls-cli-debug run should have succeeded!"
+ 
+ 	kill ${PID}

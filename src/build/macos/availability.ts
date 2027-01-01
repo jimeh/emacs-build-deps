@@ -35,6 +35,7 @@ const commonHeaders = [
   "grp.h",
   "inttypes.h",
   "langinfo.h",
+  "launch.h",
   "libgen.h",
   "libkern/OSAtomic.h",
   "libproc.h",
@@ -97,10 +98,9 @@ const commonHeaders = [
   "xlocale.h",
 ];
 
-// The compiler and the linker add these functions of libSystem by themselves, so
-// no header declares them. The SDK of macOS 11.3 lists all of them, for arm64 and
-// x86_64.
-const toolchainSymbols = new Set([
+// The compiler and the linker add these symbols by themselves, so no header declares
+// them. The SDK of macOS 11.3 lists all of them, for arm64 and x86_64.
+const systemSymbols = new Set([
   "____chkstk_darwin",
   "___bzero",
   "___chkstk_darwin",
@@ -121,6 +121,14 @@ const toolchainSymbols = new Set([
   "___vsnprintf_chk",
   "__tlv_bootstrap",
   "dyld_stub_binder",
+]);
+const toolchainSymbols = new Map([
+  [systemLibrary, systemSymbols],
+  [
+    "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+    // Every constant string of the macro CFSTR refers to it.
+    new Set(["___CFConstantStringClassReference"]),
+  ],
 ]);
 
 /**
@@ -145,8 +153,7 @@ export async function checkAvailability(
     .filter(({ symbol, library }) => library === cxxLibrary && !cxxSymbols.has(symbol))
     .map(({ symbol, library }) => `the list in cxx.ts does not have ${symbol} from ${library}`);
   const checked = imports.filter(
-    ({ symbol, library }) =>
-      library !== cxxLibrary && !(library === systemLibrary && toolchainSymbols.has(symbol)),
+    ({ symbol, library }) => library !== cxxLibrary && !toolchainSymbols.get(library)?.has(symbol),
   );
   const lines = [
     ...headers.map((header) => `#include <${header}>`),
@@ -163,6 +170,8 @@ export async function checkAvailability(
       toolchain.cc,
       ...targetFlags(toolchain, arch, deploymentTarget),
       "-fsyntax-only",
+      // Without this, string.h does not declare memset_s.
+      "-D__STDC_WANT_LIB_EXT1__=1",
       "-ferror-limit=0",
       "-Wno-everything",
       "-Werror=unguarded-availability",

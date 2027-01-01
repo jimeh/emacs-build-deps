@@ -157,7 +157,8 @@ else. Several measures prevent that:
   declared ones.
 - The environment is empty except for the variables that the build sets. `PATH` has only
   Xcode and the directories of the system.
-- Every command runs in `sandbox-exec`. It has no network. It can only write to its work
+- Every command runs in `sandbox-exec`. It has no network, except for
+  [tests that need sockets](#tests-that-need-sockets). It can only write to its work
   directory and to devices. It cannot read files of the user or run their programs, and
   the same goes for Homebrew, MacPorts, Nix, `/usr/local`, and `/Library/Frameworks`. If
   the sandbox does not start, the build stops.
@@ -172,6 +173,29 @@ The sandbox protects from accidents. It is not made to stop malicious code.
 
 A configure script can still see that a file in `/opt/homebrew` exists, because only its
 content is hidden. If it then uses the file, the build fails.
+
+### Tests that need sockets
+
+The tests of some packages start a server and connect to it. Their recipes set `localSockets`, and
+then the whole build of that package can use sockets on the addresses of this Mac and below its work
+directory. It still cannot contact other computers.
+
+In the language of the sandbox, `localhost` means every address of the Mac, and there is nothing
+narrower. So while such a build runs, other computers in the network can reach a test server that
+listens on all addresses, unless a firewall prevents it. We accept that. All other packages have no
+network at all.
+
+The path of a socket can have at most 104 bytes, and the work directory alone can need most of them. So
+`TMPDIR` of these builds is a link in `/private/tmp` with a short, random name, which leads to the
+temporary directory in the work directory. The build removes it at the end, also after a failure. If
+you stop a build with Ctrl-C, the link can stay behind as `/private/tmp/ebd-*`. It does no harm, and you
+can delete it.
+
+Many tests of GnuTLS ask `netstat` if their server listens. On macOS 27, `netstat` leaves out these
+sockets if a program that started it, directly or not, has only an ad hoc signature. Then each of
+these tests waits for three minutes, and fails with `Server ... did not come up`. The bash of Homebrew
+is such a program, and other programs of Homebrew can be too, such as its `mise`. If you see
+this, start the build from the Terminal, with the `mise` that the project of Mise itself offers.
 
 ## Checks before a package is accepted
 
@@ -198,16 +222,21 @@ A build enters the store only after all of these:
 - The oldest supported system has every function that the libraries import.
 
 Some packages are exceptions to the first point, because their source has no tests, or only tests
-that need more programs. `test/consumer` uses all of them too.
+that need more programs, or because some tests cannot pass here. `test/consumer` uses all of them
+too.
 
-| Package     | Instead of its own tests                                                             |
-| ----------- | ------------------------------------------------------------------------------------ |
-| libgccjit   | Compiles and runs an example. [Its section](#how-it-is-built) says why               |
-| libwebp     | Encodes a picture without loss, decodes it, and compares both                        |
-| lerc        | The test program of the project, which a patch adds to its build                     |
-| zstd        | The tests of the library, with less time for random input, and without the program   |
-| sqlite      | Runs statements with full-text search and an R-tree, and compares the result         |
-| tree-sitter | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library |
+| Package      | Instead of its own tests                                                                                                           |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| libgccjit    | Compiles and runs an example. [Its section](#how-it-is-built) says why                                                             |
+| libwebp      | Encodes a picture without loss, decodes it, and compares both                                                                      |
+| lerc         | The test program of the project, which a patch adds to its build                                                                   |
+| zstd         | The tests of the library, with less time for random input, and without the program                                                 |
+| sqlite       | Runs statements with full-text search and an R-tree, and compares the result                                                       |
+| tree-sitter  | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library                                               |
+| libunistring | All tests. A patch changes a letter in the input of eight, because of [the iconv of macOS](#iconv)                                 |
+| p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these |
+| gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                |
+| dbus         | The tests that need no GLib. Most need a library that is not safe to ship, so they have their own build                            |
 
 ### Functions that are too new
 
@@ -411,6 +440,90 @@ builds of Emacs used, or not in the application:
   Its syntax for queries of FTS3 and FTS4 is the one with parentheses, as in the SQLite of macOS.
 - `libwebpdemux.pc` also names libwebp. Emacs 29 and 30 ask only for the first one, and use both.
 
+## TLS and D-Bus libraries
+
+GnuTLS needs nettle, GMP, libtasn1, libunistring, libidn2, p11-kit, and zlib. libdbus needs nothing.
+Like the image and data libraries, they do at least what the libraries of Nix did in the
+[builds of Emacs](https://github.com/jimeh/build-emacs-for-macos), except for what this section names.
+
+### Paths in the libraries
+
+None of these paths is in the prefix, because nobody knows it when the library is built.
+
+| Package | Path                                            | Use                                                            |
+| ------- | ----------------------------------------------- | -------------------------------------------------------------- |
+| gnutls  | `/etc/ssl/cert.pem`                             | The certificates that it trusts                                |
+| gnutls  | `/etc/gnutls/config`, `/etc/gnutls/pkcs11.conf` | Configuration of the administrator                             |
+| p11-kit | `/etc/pkcs11`, and `~/.config/pkcs11`           | Configuration of the administrator and of the user             |
+| p11-kit | `/var/empty`                                    | Configuration and modules of other packages, so there are none |
+| p11-kit | `/run`, `/var/run`                              | Sockets of its server, which the package does not have         |
+| dbus    | `/var/run/dbus/system_bus_socket`               | The system bus. This is the path in the specification          |
+| dbus    | `/var/lib/dbus/machine-id`, `/etc/machine-id`   | The ID of the machine, if there is one                         |
+| dbus    | `/tmp`                                          | Sockets of servers                                             |
+
+A module for a smart card can still be used. Name it with its absolute path in the configuration of
+p11-kit. An application with the hardened runtime needs the entitlement
+`com.apple.security.cs.disable-library-validation` to load it.
+
+### Certificates
+
+`gnutls_certificate_set_x509_system_trust` uses the certificates in `/etc/ssl/cert.pem`, which is a part of
+macOS, and those that a module of p11-kit marks as trusted.
+
+By default, GnuTLS for macOS would read the keychain instead. It adds every certificate that has a
+trust setting, and does not look at the setting. So it would also trust a certificate that the user
+marked as never to be trusted. That is why it is off. The consequence is that a certificate that a
+company or a user added to the keychain is not trusted. Emacs can read it from a file in
+`gnutls-trustfiles`.
+
+The library of Nix found no certificates on a Mac without Nix, unless `NIX_SSL_CERT_FILE` named a file.
+Only Nix has that variable, and this library ignores it.
+
+### Addresses of a bus
+
+- `DBUS_SESSION_BUS_ADDRESS` and `DBUS_SYSTEM_BUS_ADDRESS` work as everywhere.
+- Without the first one, libdbus asks launchd for the socket of the session bus. It runs `launchctl`
+  from `PATH` for that, and also does so when a program only wants the system bus. The variable in
+  launchd is `DBUS_LAUNCHD_SESSION_BUS_SOCKET`, which the service of Homebrew's D-Bus sets.
+- Emacs refuses to use the session bus if `DBUS_SESSION_BUS_ADDRESS` is not set. Set it to
+  `launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET`, and libdbus asks launchd too.
+- The address `autolaunch:` is an error. It only starts a bus through X11, which is off.
+- The system bus of Homebrew has its socket in the directory of Homebrew, so it needs
+  `DBUS_SYSTEM_BUS_ADDRESS`.
+
+Only the Meson build of D-Bus supports launchd, so the recipe uses Meson and Ninja.
+[`tools.ts`](../src/build/macos/tools.ts) has the last version of Meson that works with the Python of
+Xcode.
+
+### libffi
+
+p11-kit uses the libffi of macOS. It has all functions that p11-kit needs since macOS 10.15. p11-kit
+first uses 64 functions that are compiled into it, and libffi only for more modules at the same time.
+libffi creates functions at run time, but this needs no entitlement. `test/consumer` checks both with the
+hardened runtime.
+
+### iconv
+
+libunistring and libidn2 use the iconv of macOS. Since macOS 14.4, it replaces a character that the
+other encoding does not have with a similar one, and reports no error. For example, it converts `ł` to
+`l` for ISO 8859-1. It still reports an error for a character without a similar one, such as `€`. The
+configure scripts call that broken, and would then build libraries that convert nothing. So the recipes
+set the result of this check, which also makes it independent of the build machine.
+
+Eight tests of libunistring convert `ł` and expect an error. A patch replaces it with `ˇ`, which has no
+similar character, so the tests still check how the library handles such an error. GnuTLS and Emacs do
+not use these functions.
+
+### What is left out
+
+| Package | What is left out                                 | What a user of Emacs loses                                                                            |
+| ------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| all     | Translations                                     | Nothing that worked. The messages were in English before, because the application had no translations |
+| gnutls  | Brotli and Zstandard for certificates            | Nothing. A server then sends them with zlib, or not compressed                                        |
+| gnutls  | DANE, TPM, and the C++ library                   | Nothing. Emacs does not use them                                                                      |
+| p11-kit | The trust module, the server, and the programs   | Nothing. The application did not have them                                                            |
+| dbus    | The bus, its programs, and the start through X11 | Nothing. The bus always came from another package                                                     |
+
 ## Add a package
 
 1. Create `recipes/<name>/recipe.ts`, and add it to
@@ -422,8 +535,9 @@ builds of Emacs used, or not in the application:
 3. Turn on the optional features that the recipe in Nixpkgs has, and turn off the others. See
    [image and data libraries](#image-and-data-libraries). Also turn off everything that
    configure would turn on only if it finds a library.
-4. Use `configureMake` for packages with a `configure` script, `cmake` for packages that need
-   CMake, or call `run` for each command. Add a helper to
+4. Use `configureMake` for packages with a `configure` script, `cmake` or `meson` for packages that
+   need these, or call `run` for each command. Set `localSockets` only if
+   [the tests need sockets](#tests-that-need-sockets). Add a helper to
    [`src/build/steps.ts`](../src/build/steps.ts) when the first package with another build
    system comes. If a program is missing, add it to
    [`tools.ts`](../src/build/macos/tools.ts), and name it in `downloadedTools`.
@@ -456,4 +570,11 @@ may need a new `schemaVersion`.
 - Archives in separate prefixes, if they depend on each other.
 - The test suites of SQLite and Tree-sitter.
 - The test suite of GCC, and libgccjit with only the Command Line Tools.
+- The tests of GnuTLS that need something that macOS or this build does not have: SoftHSM, `datefudge`,
+  `socat`, `ldd`, `cmocka`, the trust module of p11-kit, Brotli, Zstandard, SRP, SSL 3.0, or the FIPS
+  mode. They skip themselves. A patch does the same for one test of OCSP, because the `openssl` of macOS
+  does not know an option that it needs. For 16 of its 25 fuzz tests, the source archive has no data.
+- The tests of D-Bus that need GLib.
+- A real smart card, the bus of Homebrew, and a TLS connection to another computer.
+- p11-kit in a program that is really setgid.
 - That two builds give the same bytes. They do not.

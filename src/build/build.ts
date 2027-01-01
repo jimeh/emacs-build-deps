@@ -20,7 +20,7 @@ import {
 } from "./files.ts";
 import { inspectArchive } from "./macos/archives.ts";
 import { inspectLibraries, relocate } from "./macos/libraries.ts";
-import { sandbox } from "./macos/sandbox.ts";
+import { sandbox, withShortPath } from "./macos/sandbox.ts";
 import {
   describeToolchain,
   findToolchain,
@@ -74,6 +74,15 @@ type Build = BuildRequest & {
 };
 
 async function build(options: Build): Promise<string> {
+  const temporaryDirectory = join(options.work, "tmp");
+  await mkdir(temporaryDirectory);
+  // The tests put their sockets there.
+  return options.recipe.localSockets
+    ? withShortPath(temporaryDirectory, (link) => buildPackage(options, link))
+    : buildPackage(options, temporaryDirectory);
+}
+
+async function buildPackage(options: Build, temporaryDirectory: string): Promise<string> {
   const { recipe, platform, deploymentTarget, toolchain, work } = options;
   const tag = releaseTag(recipe);
   const arch = platform.replace(/^macos-/, "");
@@ -83,12 +92,13 @@ async function build(options: Build): Promise<string> {
   const root = join(work, "root");
   const finished = join(work, "finished");
   const home = join(work, "home");
-  const temporaryDirectory = join(work, "tmp");
-  for (const path of [prefix, root, finished, home, temporaryDirectory]) {
+  for (const path of [prefix, root, finished, home]) {
     await mkdir(path);
   }
 
-  const isolation = await sandbox(work, toolchain.developerDirectory);
+  const isolation = await sandbox(work, toolchain.developerDirectory, {
+    localSockets: recipe.localSockets,
+  });
   const environment = {
     ...toolchain.env,
     HOME: home,
@@ -136,6 +146,7 @@ async function build(options: Build): Promise<string> {
 
   const problems = await checkFiles(recipe, root, [
     work,
+    temporaryDirectory,
     toolchain.developerDirectory,
     toolchain.sdk,
   ]);

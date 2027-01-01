@@ -1,0 +1,76 @@
+Changes for macOS and for a package that works in any directory:
+
+- Uses the expat of macOS, which only the programs need. Meson looks for it with pkg-config
+  or CMake, and would then download it.
+- Does not look for pipe2, which is new in macOS 27. A library that calls it does not work on
+  an older one. The same would be true for accept4, which macOS does not have yet.
+- Installs dbus-arch-deps.h beside the other headers, and not below lib.
+- Leaves out the variables with absolute paths in dbus-1.pc.
+
+The first one is needed until upstream finds libraries without pkg-config, and the second one
+until macOS 27 is the oldest supported system. The others belong to this package.
+
+--- a/meson.build
++++ b/meson.build
+@@ -408,12 +408,7 @@
+ use_glib = glib.found() and gio.found()
+ 
+ if message_bus
+-    expat = dependency(
+-        'expat',
+-        default_options: fallback_subproject_options + [
+-            'build_tests=false',
+-        ],
+-    )
++    expat = cc.find_library('expat', has_headers: ['expat.h'])
+ else
+     expat = dependency('', required: false)
+ endif
+@@ -700,7 +695,6 @@
+ 
+ # keep CMakeLists.txt in sync
+ check_functions = [
+-    'accept4',
+     'clearenv',
+     'closefrom',
+     'close_range',
+@@ -716,7 +710,6 @@
+     'issetugid',
+     'localeconv',
+     'nanosleep',
+-    'pipe2',
+     'poll',
+     'prctl',
+     'prlimit',
+@@ -1300,20 +1293,14 @@
+     filebase: 'dbus-1',
+     description: 'Free desktop message bus',
+     subdirs: [ 'dbus-1.0' ],
+-    extra_cflags: [
+-        '-I${libdir}/dbus-1.0/include',
+-    ] + dbus_static_flags,
++    extra_cflags: dbus_static_flags,
+     variables: {
+-         'original_prefix': get_option('prefix'),
+-
+          'exec_prefix': '${prefix}',
+          'bindir': '${prefix}' / get_option('bindir'),
+          'datadir': '${prefix}' / get_option('datadir'),
+          'datarootdir': '${prefix}' / get_option('datadir'),
+-         'sysconfdir': '${prefix}' / get_option('sysconfdir'),
+ 
+          'daemondir': '${bindir}',
+-         'system_bus_default_address': system_bus_default_address,
+          'session_bus_services_dir': '${datadir}/dbus-1/services',
+          'system_bus_services_dir': '${datadir}/dbus-1/system-services',
+          'interfaces_dir': '${datadir}/dbus-1/interfaces',
+--- a/dbus/meson.build
++++ b/dbus/meson.build
+@@ -252,6 +252,4 @@
+   output: 'dbus-arch-deps.h',
+   configuration: arch_config,
+ )
+-install_data(dbus_arch_deps_h,
+-  install_dir: get_option('libdir') / 'dbus-1.0' / 'include' / 'dbus',
+-)
++install_headers(dbus_arch_deps_h, subdir: 'dbus-1.0' / 'dbus')

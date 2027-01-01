@@ -14,7 +14,10 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 platform="macos-$(uname -m)"
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# The path of a socket can have at most 104 bytes, and the address of a bus cannot have all
+# characters. So the sockets are not in the temporary directory of the user.
+sockets="$(mktemp -d /tmp/ebd-XXXXXX)"
+trap 'rm -rf "$work" "$sockets"' EXIT
 # The dynamic linker prints real paths, and /var is a link.
 work="$(cd "$work" && pwd -P)"
 prefix="$work/prefix"
@@ -102,6 +105,9 @@ link webp libwebpdemux
 link lcms lcms2
 link sqlite sqlite3
 link xml libxml-2.0
+link tls gnutls
+link dbus dbus-1
+link pkcs11 p11-kit-1
 
 # From here on, the first place of the libraries is gone.
 mv "$prefix" "$moved"
@@ -129,6 +135,43 @@ loaded xml libxml2.16.dylib
 compile gif "-I$prefix/include" "-L$prefix/lib" -lgif "-Wl,-rpath,$prefix/lib"
 run gif "$here/fixture.gif"
 loaded gif libgif.7.dylib
+
+run tls
+for library in libgnutls.30 libgmp.10 libhogweed.7 libidn2.0 libnettle.9 libp11-kit.0 libtasn1.6 \
+  libunistring.5 libz.1; do
+  loaded tls "$library.dylib"
+done
+
+# Signs NAME ad hoc and with the hardened runtime, as an application needs it, with more
+# arguments of codesign.
+harden() {
+  local name="$1"
+  shift
+  codesign --force --sign - --options runtime "$@" "$work/$name"
+}
+
+# The hardened runtime ignores DYLD_PRINT_LIBRARIES, so these programs cannot show what they
+# loaded. The one above did that for libp11-kit.
+harden pkcs11 --entitlements "$here/pkcs11.entitlements"
+compile module -dynamiclib "-I$prefix/include/p11-kit-1"
+run pkcs11 "$work/module"
+compile closure -lffi
+harden closure
+run closure
+
+# The bus that the program starts listens here. The second and the third run ask this
+# launchctl for the path, as they would ask the one of macOS for the bus of Homebrew.
+socket="$sockets/bus"
+mkdir "$work/launchd"
+cat >"$work/launchd/launchctl" <<END
+#!/bin/sh
+if [ "\$*" = "getenv DBUS_LAUNCHD_SESSION_BUS_SOCKET" ]; then echo "$socket"; fi
+END
+chmod +x "$work/launchd/launchctl"
+run dbus "$socket" "unix:path=$socket"
+loaded dbus libdbus-1.3.dylib
+run dbus "$socket" "" "$work/launchd"
+run dbus "$socket" launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET "$work/launchd"
 
 compile gccjit "-I$prefix/include" "-L$prefix/lib" -lgccjit "-Wl,-rpath,$prefix/lib"
 compiled="$work/compiled.dylib"

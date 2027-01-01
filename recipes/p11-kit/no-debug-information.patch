@@ -1,0 +1,18 @@
+Does not add -g to the flags of the compiler. With debug information, the linker writes the
+paths of all object files into the symbol table of the library, and these lead to the
+directory of the build. The option --enable-debug=no would do more: it also turns off
+P11_KIT_DEBUG, and the assertions in the tests.
+
+This is needed until p11-kit has a separate option for this flag.
+
+--- a/configure
++++ b/configure
+@@ -21607,7 +21607,7 @@
+ 
+ printf "%s\n" "#define _DEBUG 1" >>confdefs.h
+ 
+-	CFLAGS="$CFLAGS -g"
++	CFLAGS="$CFLAGS"
+ fi
+ 
+ if test "$enable_debug" = "yes"; then

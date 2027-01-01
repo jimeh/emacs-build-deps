@@ -20,6 +20,14 @@ const tools: Readonly<Record<ToolName, Tool>> = {
     directory: "cmake-4.5.2-macos-universal/CMake.app/Contents/bin",
     programs: ["cmake", "ctest"],
   },
+  // Later versions need Python 3.10, and Xcode has 3.9.
+  meson: {
+    version: "1.11.2",
+    url: "https://github.com/mesonbuild/meson/releases/download/1.11.2/meson-1.11.2.tar.gz",
+    sha256: "698feae069cef3ecd4d7aaf281d7df359bdfcf555a9a1564383d3b913fa8a736",
+    directory: "meson-1.11.2",
+    programs: ["meson.py"],
+  },
   // Only for x86_64. The project has no program for arm64.
   nasm: {
     version: "3.02",
@@ -27,6 +35,13 @@ const tools: Readonly<Record<ToolName, Tool>> = {
     sha256: "4c1bbb09853f5f5ffc9b7832cbc9366c4761bc79ce7ffb148b0e427e5f3fa114",
     directory: "nasm-3.02",
     programs: ["nasm"],
+  },
+  ninja: {
+    version: "1.13.2",
+    url: "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+    sha256: "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+    directory: ".",
+    programs: ["ninja"],
   },
 };
 
