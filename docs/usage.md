@@ -99,7 +99,7 @@ for Tree-sitter, which has no dependencies.
    or for SQLite, libxml2, and zlib uses the library of macOS. Only Emacs 27 to 29 use jansson. Later
    versions read and write JSON without a library.
 2. Unpack them into one prefix, with the packages that the column "Also unpack" names.
-3. Give the prefix to the `configure` script of Emacs. Emacs 29 also needs the option
+3. Give the prefix to the `configure` script of Emacs. Emacs 28 and 29 also need the option
    `--with-native-compilation` to use libgccjit. Later versions use it by default.
 
 ```bash

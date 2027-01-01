@@ -78,7 +78,9 @@ static int check_values(json_t *object) {
   if (json_object_size(object) != 3) return fail("the object has the wrong size");
   json_object_foreach(object, key, value) {
     if (i == 3 || strcmp(key, keys[i++]) != 0) return fail("the keys have the wrong order");
+    if (value != json_object_get(object, key)) return fail("a key has the wrong value");
   }
+  if (i != 3) return fail("some keys are missing");
   if (json_string_length(text) != 6 || memcmp(json_string_value(text), "\xc5\x82\0\xe2\x82\xac", 6))
     return fail("the string is wrong");
   if (json_array_size(list) != 5) return fail("the array has the wrong size");
@@ -88,6 +90,21 @@ static int check_values(json_t *object) {
   if (json_integer_value(json_array_get(list, 3)) != -9007199254740993 ||
       json_real_value(json_array_get(list, 4)) != 0.1)
     return fail("a number is wrong");
+  return 0;
+}
+
+/* Emacs 28 and 29 also write and read a value that is not in an array or object. */
+static int check_single_value(void) {
+  json_error_t error;
+  json_t *value = json_integer(42);
+  char *text = json_dumps(value, JSON_COMPACT | JSON_ENCODE_ANY);
+  json_decref(value);
+  if (!text || strcmp(text, "42") != 0) return fail("json_dumps did not write a single value");
+  value = json_loads(text, JSON_DECODE_ANY | JSON_ALLOW_NUL, &error);
+  if (!value || json_integer_value(value) != 42)
+    return fail("json_loads did not read a single value");
+  json_decref(value);
+  count_free(text);
   return 0;
 }
 
@@ -131,6 +148,8 @@ int main(void) {
   if (!object || check_values(object)) return fail("json_load_callback failed");
   if (error.position != (int)strlen(TEXT)) return fail("the position after the value is wrong");
   json_decref(object);
+
+  if (check_single_value()) return 1;
 
   /* Emacs has its own kind of error for the first two. */
   if (check_error("[1,", json_error_premature_end_of_input) ||
