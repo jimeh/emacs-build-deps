@@ -1,0 +1,47 @@
+Makes the tests work in the sandbox of the build. TMPDIR is a link there, so two tests have to
+follow it before they compare paths. The test of the trash goes away, because it writes into the
+trash of the user who builds. This patch is always needed.
+--- a/gio/tests/meson.build
++++ b/gio/tests/meson.build
+@@ -371,8 +371,6 @@
+     'unix-streams' : {},
+     'g-file-info-filesystem-readonly' : {},
+     'gschema-compile' : {'install' : false},
+-    'trash' : {
+-    },
+   }
+ 
+   if have_rtld_next and glib_build_shared
+--- a/gio/tests/gsubprocess.c
++++ b/gio/tests/gsubprocess.c
+@@ -1504,7 +1504,7 @@
+   GInputStream *stdout_stream;
+   gchar *result;
+   gsize result_len;
+-  const gchar *tmpdir = g_get_tmp_dir ();
++  gchar *tmpdir = realpath (g_get_tmp_dir (), NULL);
+   gchar *tmpdir_basename = NULL, *result_basename = NULL;
+ 
+   args = get_test_subprocess_args ("cwd", NULL);
+@@ -1531,6 +1531,7 @@
+   result_basename = g_path_get_basename (g_strstrip (result));
+   g_assert_cmpstr (tmpdir_basename, ==, result_basename);
+   g_free (tmpdir_basename);
++  free (tmpdir);
+   g_free (result_basename);
+ 
+   g_free (result);
+--- a/glib/tests/utils.c
++++ b/glib/tests/utils.c
+@@ -534,8 +534,10 @@
+   char *old_cwd;
+   char *tmp;
+ 
+-  tmp = g_dir_make_tmp ("find_program_for_path_XXXXXXX", &error);
++  found_path = g_dir_make_tmp ("find_program_for_path_XXXXXXX", &error);
+   g_assert_no_error (error);
++  tmp = realpath (found_path, NULL);
++  g_free (found_path);
+ 
+   path = g_build_filename (tmp, "sub-path", NULL);
+   g_mkdir (path, 0700);

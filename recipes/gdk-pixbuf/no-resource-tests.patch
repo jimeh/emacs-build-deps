@@ -1,0 +1,24 @@
+Leaves out three tests when there is no glib-compile-resources. The package glib has no programs.
+This patch is always needed.
+--- a/meson.build
++++ b/meson.build
+@@ -425,7 +425,7 @@
+ gen_thumbnailer = find_program('build-aux/gen-thumbnailer.py')
+ 
+ # Needed by gen-resources.py
+-glib_compile_resources = find_program('glib-compile-resources')
++glib_compile_resources = find_program('glib-compile-resources', required: false)
+ 
+ gnome = import('gnome')
+ 
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -4,7 +4,7 @@
+ # gdk-pixbuf-pixdata from build directory because it needs all DLL locations in
+ # $PATH. Ideally we should use gnome.compile_resources() and let Meson deal with
+ # this problem: See https://github.com/mesonbuild/meson/issues/8266.
+-if (enabled_loaders.contains('png') or enabled_loaders.contains('glycin')) and host_system != 'windows'
++if glib_compile_resources.found() and (enabled_loaders.contains('png') or enabled_loaders.contains('glycin')) and host_system != 'windows'
+   # Resources; we cannot use gnome.compile_resources() here, because we need to
+   # override the environment in order to use the utilities we just built instead
+   # of the system ones

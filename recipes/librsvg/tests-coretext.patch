@@ -1,0 +1,102 @@
+Makes the tests work with the fonts of CoreText.
+- They load their own fonts with CoreText. Elsewhere, fontconfig does that, and macOS has none.
+- They skip the pictures with text. CoreText gives letters other widths than FreeType, so the text is
+  at other places than in the stored picture. All other parts of these pictures were the same when
+  this patch was made.
+This patch is needed as long as the tests have no pictures for macOS.
+--- a/rsvg/Cargo.toml
++++ b/rsvg/Cargo.toml
+@@ -39,7 +39,7 @@
+ [features]
+ avif = ["image/avif-native"]
+ capi = []
+-test-utils = ["yeslogic-fontconfig-sys"]
++test-utils = []
+ 
+ [lib]
+ name = "rsvg"
+--- a/rsvg/src/test_utils/mod.rs
++++ b/rsvg/src/test_utils/mod.rs
+@@ -128,10 +128,61 @@
+     }
+ }
+ 
+-#[cfg(any(
+-    any(target_os = "macos", target_os = "windows"),
+-    not(system_deps_have_fontconfig),
+-    not(system_deps_have_pangoft2)
++/// Makes the fonts of the tests available to this process.
++#[cfg(target_os = "macos")]
++pub fn setup_font_map() {
++    use std::ffi::{CString, c_char, c_void};
++
++    #[link(name = "CoreFoundation", kind = "framework")]
++    unsafe extern "C" {
++        fn CFURLCreateFromFileSystemRepresentation(
++            allocator: *const c_void,
++            buffer: *const c_char,
++            length: isize,
++            is_directory: u8,
++        ) -> *const c_void;
++    }
++    #[link(name = "CoreText", kind = "framework")]
++    unsafe extern "C" {
++        fn CTFontManagerRegisterFontsForURL(
++            url: *const c_void,
++            scope: u32,
++            error: *mut *const c_void,
++        ) -> bool;
++    }
++    const PROCESS: u32 = 1;
++    static ONCE: Once = Once::new();
++
++    ONCE.call_once(|| {
++        let resources = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/resources");
++        for entry in std::fs::read_dir(resources).unwrap() {
++            let path = entry.unwrap().path();
++            if path.extension().is_some_and(|extension| extension == "ttf") {
++                let name = CString::new(path.to_str().unwrap()).unwrap();
++                let length = name.as_bytes().len() as isize;
++                unsafe {
++                    let url = CFURLCreateFromFileSystemRepresentation(
++                        std::ptr::null(),
++                        name.as_ptr(),
++                        length,
++                        0,
++                    );
++                    let registered =
++                        CTFontManagerRegisterFontsForURL(url, PROCESS, std::ptr::null_mut());
++                    assert!(registered, "could not load {}", path.display());
++                }
++            }
++        }
++    });
++}
++
++#[cfg(all(
++    not(target_os = "macos"),
++    any(
++        target_os = "windows",
++        not(system_deps_have_fontconfig),
++        not(system_deps_have_pangoft2)
++    )
+ ))]
+ pub fn setup_font_map() {}
+ 
+--- a/rsvg/tests/reference.rs
++++ b/rsvg/tests/reference.rs
+@@ -38,6 +38,14 @@
+     let path_base_name = path.file_stem().unwrap().to_string_lossy().into_owned();
+     if path_base_name.starts_with("ignore") {
+         return;
++    }
++
++    // The reference images have text from FreeType, which has other widths than that of CoreText.
++    if cfg!(target_os = "macos") {
++        let svg = String::from_utf8_lossy(&std::fs::read(path).unwrap()).into_owned();
++        if svg.contains("<text") || svg.contains(":text") {
++            return;
++        }
+     }
+ 
+     let reference = reference_path(path);

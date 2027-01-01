@@ -1,0 +1,137 @@
+Puts glibconfig.h beside the other headers instead of into the directory of the libraries, because
+an archive only has headers in include/. The .pc files name programs without a directory, because
+the package has none of them, and Meson then looks for them in PATH. They also do not name
+directories that the package does not have. This patch is always needed.
+--- a/glib/meson.build
++++ b/glib/meson.build
+@@ -2,7 +2,7 @@
+ glib_sub_includedir = glib_includedir / 'glib'
+ 
+ glibconfig_h = configure_file(input : 'glibconfig.h.in', output : 'glibconfig.h',
+-  install_dir : join_paths(get_option('libdir'), 'glib-2.0/include'),
++  install_dir : glib_includedir,
+   install_tag : 'devel',
+   configuration : glibconfig_conf)
+ glib_sources += glibconfig_h
+@@ -478,14 +478,11 @@
+   libraries : [libintl_deps],
+   libraries_private : [win32_ldflags],
+   subdirs : ['glib-2.0'],
+-  extra_cflags : ['-I${libdir}/glib-2.0/include'] + win32_cflags,
++  extra_cflags : win32_cflags,
+   variables : [
+-    'glib_genmarshal=' + '${bindir}' / 'glib-genmarshal',
+-    'gobject_query=' + '${bindir}' / 'gobject-query',
+-    'glib_mkenums=' + '${bindir}' / 'glib-mkenums',
+-    'glib_valgrind_suppressions=' + '${datadir}' /
+-      valgrind_suppression_file_install_subdir /
+-      fs.name(valgrind_suppression_file),
++    'glib_genmarshal=glib-genmarshal',
++    'gobject_query=gobject-query',
++    'glib_mkenums=glib-mkenums',
+   ],
+   uninstalled_variables : [
+     'glib_genmarshal=${prefix}/gobject/glib-genmarshal',
+--- a/gio/meson.build
++++ b/gio/meson.build
+@@ -8,9 +8,6 @@
+ gio_c_args_internal = [
+   '-DGIO_COMPILATION',
+ ]
+-
+-# Install empty glib_giomodulesdir
+-install_emptydir(glib_giomodulesdir)
+ 
+ gio_includedir = glib_includedir / 'gio'
+ 
+@@ -938,17 +935,14 @@
+ pkg.generate(libgio,
+   requires : ['glib-2.0', 'gobject-2.0'],
+   variables : [
+-    'schemasdir=' + '${datadir}' / schemas_subdir,
+-    'dtdsdir=' + '${datadir}' / dtds_subdir,
+-    'giomoduledir=' + pkgconfig_giomodulesdir,
+-    'gio=' + '${bindir}' / 'gio',
+-    'gio_querymodules=' + pkgconfig_multiarch_bindir / 'gio-querymodules',
+-    'glib_compile_schemas=' + pkgconfig_multiarch_bindir / 'glib-compile-schemas',
+-    'glib_compile_resources=' + '${bindir}' / 'glib-compile-resources',
+-    'gdbus=' + '${bindir}' /'gdbus',
+-    'gdbus_codegen=' + '${bindir}' / 'gdbus-codegen',
+-    'gresource=' + '${bindir}' / 'gresource',
+-    'gsettings=' + '${bindir}' / 'gsettings',
++    'gio=gio',
++    'gio_querymodules=gio-querymodules',
++    'glib_compile_schemas=glib-compile-schemas',
++    'glib_compile_resources=glib-compile-resources',
++    'gdbus=gdbus',
++    'gdbus_codegen=gdbus-codegen',
++    'gresource=gresource',
++    'gsettings=gsettings',
+   ],
+   uninstalled_variables : [
+     'gio=${prefix}/gio/gio',
+--- a/glib/tests/meson.build
++++ b/glib/tests/meson.build
+@@ -673,15 +673,6 @@
+         'test "$(pkg-config --modversion glib-2.0)" = "@0@"'.format(glib_version),
+         'test "$(pkg-config --variable=prefix glib-2.0)" = "@0@"'.format(
+           get_option('prefix')),
+-        'test "$(pkg-config --variable=datadir glib-2.0)" = "@0@"'.format(
+-          prefix / get_option('datadir')),
+-        'test "$(pkg-config --variable=gobject_query glib-2.0)" = "@0@"'.format(
+-          prefix / get_option('bindir') / 'gobject-query'),
+-        'test "$(pkg-config --variable=glib_mkenums glib-2.0)" = "@0@"'.format(
+-          prefix / get_option('bindir') / 'glib-mkenums'),
+-        'test "$(pkg-config --variable=glib_valgrind_suppressions glib-2.0)" = "@0@"'.format(
+-          prefix / get_option('datadir') /
+-          valgrind_suppression_file_install_subdir / fs.name(valgrind_suppression_file)),
+       ]),
+     ],
+     suite: ['glib', 'core', 'no-valgrind', 'pkg-config'],
+--- a/gio/tests/meson.build
++++ b/gio/tests/meson.build
+@@ -1408,44 +1408,7 @@
+     'test "$(pkg-config --modversion gio-2.0)" = "@0@"'.format(glib_version),
+     'test "$(pkg-config --variable=prefix gio-2.0)" = "@0@"'.format(
+       get_option('prefix')),
+-    'test "$(pkg-config --variable=datadir gio-2.0)" = "@0@"'.format(
+-      prefix / get_option('datadir')),
+-    'test "$(pkg-config --variable=schemasdir gio-2.0)" = "@0@"'.format(
+-      prefix / get_option('datadir') / schemas_subdir),
+-    'test "$(pkg-config --variable=giomoduledir gio-2.0)" = "@0@"'.format(
+-      get_option('gio_module_dir') != '' ?
+-        prefix / get_option('gio_module_dir') :
+-        prefix / get_option('libdir') / 'gio' / 'modules'),
+   ]
+-
+-  gio_binaries = [
+-    'gio',
+-    'glib-compile-resources',
+-    'gdbus',
+-    'gdbus-codegen',
+-    'gresource',
+-    'gsettings',
+-  ]
+-  gio_multiarch_binaries = [
+-    'gio-querymodules',
+-    'glib-compile-schemas',
+-  ]
+-
+-  foreach binary: gio_binaries
+-    pkg_config_tests += [
+-      'test "$(pkg-config --variable=@0@ gio-2.0)" = "@1@"'.format(
+-        binary.underscorify(),
+-        prefix / get_option('bindir') / binary)
+-    ]
+-  endforeach
+-
+-  foreach binary: gio_multiarch_binaries
+-    pkg_config_tests += [
+-      'test "$(pkg-config --variable=@0@ gio-2.0)" = "@1@"'.format(
+-        binary.underscorify(),
+-        prefix / multiarch_bindir / binary)
+-    ]
+-  endforeach
+ 
+   test('gio-2.0-pkg-config',
+     bash,

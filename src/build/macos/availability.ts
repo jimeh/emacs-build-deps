@@ -14,6 +14,7 @@ export interface SystemImport {
 
 // Together these declare what C libraries usually import from the system.
 const commonHeaders = [
+  "CommonCrypto/CommonRandom.h",
   "aio.h",
   "arpa/inet.h",
   "assert.h",
@@ -29,15 +30,18 @@ const commonHeaders = [
   "fcntl.h",
   "fenv.h",
   "fnmatch.h",
+  "fstab.h",
   "ftw.h",
   "getopt.h",
   "glob.h",
   "grp.h",
+  "ifaddrs.h",
   "inttypes.h",
   "langinfo.h",
   "launch.h",
   "libgen.h",
   "libkern/OSAtomic.h",
+  "libkern/OSCacheControl.h",
   "libproc.h",
   "locale.h",
   "mach-o/dyld.h",
@@ -118,7 +122,12 @@ const systemSymbols = new Set([
   "___strlcpy_chk",
   "___strncat_chk",
   "___strncpy_chk",
+  "___udivti3",
   "___vsnprintf_chk",
+  // The standard library of Rust names these two. They are only for a kind of address that macOS
+  // does not use, so nothing calls them, and the header marks them as unavailable.
+  "__Unwind_GetDataRelBase",
+  "__Unwind_GetTextRelBase",
   "__tlv_bootstrap",
   "dyld_stub_binder",
 ]);
@@ -128,6 +137,22 @@ const toolchainSymbols = new Map([
     "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
     // Every constant string of the macro CFSTR refers to it.
     new Set(["___CFConstantStringClassReference"]),
+  ],
+  [
+    "/usr/lib/libobjc.A.dylib",
+    new Set([
+      "__objc_empty_cache",
+      "_objc_alloc",
+      "_objc_alloc_init",
+      "_objc_autorelease",
+      "_objc_autoreleasePoolPop",
+      "_objc_autoreleasePoolPush",
+      "_objc_opt_class",
+      "_objc_opt_isKindOfClass",
+      "_objc_opt_new",
+      "_objc_release",
+      "_objc_retain",
+    ]),
   ],
 ]);
 
@@ -158,12 +183,14 @@ export async function checkAvailability(
   const lines = [
     ...headers.map((header) => `#include <${header}>`),
     ...checked.map(({ symbol }, i) => {
+      const objcClass = /^_OBJC_(?:META)?CLASS_\$_(.+)$/.exec(symbol)?.[1];
       const name = symbol.replace(/^_/, "").replace(/\$.*$/, "");
-      return `void *import${i}(void) { return (void *)&(${name}); }`;
+      const value = objcClass ? `[${objcClass} class]` : `&(${name})`;
+      return `void *import${i}(void) { return (void *)${value}; }`;
     }),
   ];
   const directory = await mkdtemp(join(temporaryDirectory, "availability-"));
-  const file = join(directory, "imports.c");
+  const file = join(directory, "imports.m");
   await Bun.write(file, `${lines.join("\n")}\n`);
   const { code, stderr } = await attempt(
     [
@@ -185,7 +212,7 @@ export async function checkAvailability(
 
   let understood = false;
   for (const line of stderr.split("\n")) {
-    const [, number, message] = /imports\.c:(\d+):\d+: (?:fatal )?error: (.*)$/.exec(line) ?? [];
+    const [, number, message] = /imports\.m:(\d+):\d+: (?:fatal )?error: (.*)$/.exec(line) ?? [];
     if (!number || !message) continue;
     const found = checked[Number(number) - 1 - headers.length];
     if (!found) throw new Error(`the check of system symbols failed: ${line}`);

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="310">
+  <!-- svg.c knows the colours of this picture, and adds texts below. The first row has shapes. -->
+  <defs>
+    <linearGradient id="linear"><stop stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
+    <radialGradient id="radial"><stop stop-color="lime"/><stop offset="1" stop-color="blue"/></radialGradient>
+    <clipPath id="clip"><circle cx="136" cy="16" r="16"/></clipPath>
+    <mask id="mask"><rect x="160" width="32" height="32" fill="#808080"/></mask>
+    <filter id="flood" x="0" y="0" width="1" height="1">
+      <feFlood flood-color="#204060"/>
+    </filter>
+    <filter id="matrix" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feColorMatrix values="0 0 1 0 0  1 0 0 0 0  0 1 0 0 0  0 0 0 1 0"/>
+    </filter>
+    <filter id="blur"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="light" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feDiffuseLighting lighting-color="#c08040"><feDistantLight azimuth="0" elevation="90"/></feDiffuseLighting>
+    </filter>
+  </defs>
+  <style>.styled { fill: rebeccapurple }</style>
+  <rect width="32" height="32" class="styled"/>
+  <rect x="40" width="32" height="32" fill="url(#linear)"/>
+  <rect x="80" width="32" height="32" fill="url(#radial)"/>
+  <rect x="120" width="32" height="32" fill="red" clip-path="url(#clip)"/>
+  <rect x="160" width="32" height="32" fill="red" mask="url(#mask)"/>
+  <!-- Filters -->
+  <rect y="40" width="32" height="32" filter="url(#flood)"/>
+  <rect x="40" y="40" width="32" height="32" fill="#ff8000" filter="url(#matrix)"/>
+  <rect x="80" y="40" width="16" height="32" filter="url(#blur)"/>
+  <rect x="120" y="40" width="32" height="32" filter="url(#light)"/>
+  <!-- Pictures in the file. Their left half is orange, and the right one is blue. -->
+  <!-- PNG -->
+  <image x="0" y="80" width="32" height="32" href="data:image/png;base64,
+iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAAXNSR0IArs4c6QAAAHhlWElmTU0AKgAAAAgABAEaAAUAAAABAAAA
+PgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAABIAAAAAQAAAEgAAAABAAOgAQADAAAAAQABAACgAgAE
+AAAAAQAAACCgAwAEAAAAAQAAACAAAAAAnwlWxAAAAAlwSFlzAAALEwAACxMBAJqcGAAAAEZJREFUSA3t0sEJACAMBEFjJ3aa0tKZ
+lrCc7817ITBc3V7RnZmo31H9EfsA0SSSCAUwcEUSoQAGrkgiFMDAFUmEAhi4IiR6IlkDYJGQYL8AAAAASUVORK5CYII="/>
+  <!-- JPEG -->
+  <image x="40" y="80" width="32" height="32" href="data:image/jpeg;base64,
+/9j/4AAQSkZJRgABAQAASABIAAD/4QCARXhpZgAATU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIA
+AIdpAAQAAAABAAAATgAAAAAAAABIAAAAAQAAAEgAAAABAAOgAQADAAAAAQABAACgAgAEAAAAAQAAACCgAwAEAAAAAQAAACAAAAAA
+/+0AOFBob3Rvc2hvcCAzLjAAOEJJTQQEAAAAAAAAOEJJTQQlAAAAAAAQ1B2M2Y8AsgTpgAmY7PhCfv/AABEIACAAIAMBIgACEQED
+EQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEU
+MoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaH
+iImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQAD
+AQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJ
+IzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SV
+lpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2wBDAAICAgICAgMCAgMF
+AwMDBQYFBQUFBggGBgYGBggKCAgICAgICgoKCgoKCgoMDAwMDAwODg4ODg8PDw8PDw8PDw//2wBDAQICAgQEBAcEBAcQCwkLEBAQ
+EBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/3QAEAAL/2gAMAwEAAhEDEQA/APXKKKK/yrP9
+KD8t6KKK/wCmg/xvP//Q9cooor/Ks/0oPy3ooor/AKaD/G8//9k="/>
+  <!-- GIF -->
+  <image x="80" y="80" width="32" height="32" href="data:image/gif;base64,
+R0lGODdhIAAgAJEAAAAAACBAwP+AAP///yH5BAQAAAAALAAAAAAgACAAAAJHlI8pwe0flDywtjmtxVJXrngQmIgPiZgOSqkMa7gv
+LEe0DC/47ea1v2P9eCpgj2gyFpEiZZLpcTahGmmUusF+tCPuybsCNwoAOw=="/>
+  <!-- WEBP -->
+  <image x="120" y="80" width="32" height="32" href="data:image/webp;base64,
+UklGRl4AAABXRUJQVlA4IFIAAACQBACdASogACAAPi0ShkKhoQ3+qgAMAWJZAB4N/APwA/UDjAuwH6qgTuGuPAAA/u89b//+6g0I
+yg+y///XkmCW79T/r9wfKk3OmLaJ1rI1KEAA"/>
+  <!-- AVIF -->
+  <image x="160" y="80" width="32" height="32" href="data:image/avif;base64,
+AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAFebWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAA
+AAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAADhpaW5mAAAAAAACAAAAFWluZmUC
+AAAAAAEAAGF2MDEAAAAAFWluZmUCAAABAAIAAEV4aWYAAAAAGmlyZWYAAAAAAAAADmNkc2MAAgABAAEAAACBaXBycAAAAGBpcGNv
+AAAAE2NvbHJuY2x4AAIAAgAGgAAAAAxjbGxpAMsAQAAAABRpc3BlAAAAAAAAACAAAAAgAAAACWlyb3QAAAAAEHBpeGkAAAAAAwgI
+CAAAAAxhdjFDgQAMAAAAABlpcG1hAAAAAAAAAAEAAQaBAgMFhoQAAAAsaWxvYwAAAABEAAACAAEAAAABAAAB2gAAADUAAgAAAAEA
+AAGOAAAATAAAAAFtZGF0AAAAAAAAAJEAAAAGRXhpZgAATU0AKgAAAAgAAwEaAAUAAAABAAAAMgEbAAUAAAABAAAAOgEoAAMAAAAB
+AAIAAAAAAAAAAABIAAAAAQAAAEgAAAABEgAKDQAAAAIn/n/8CBAQNCAyIhABkgAIIIIgtNS3Z3fJDPDqIqyl/hAMgmtiyYRiz2x4
+Vog="/>
+  <!-- A picture in another file -->
+  <image x="200" y="80" width="32" height="32" href="fixture.png"/>
+</svg>

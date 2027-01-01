@@ -1,0 +1,15 @@
+Replaces the paths of the prefix in the library. Only two old functions return them, and Pango does
+not use these itself. This patch is always needed.
+--- a/pango/meson.build
++++ b/pango/meson.build
+@@ -108,8 +108,8 @@
+   '-DG_LOG_DOMAIN="Pango"',
+   '-DG_LOG_USE_STRUCTURED=1',
+   '-DPANGO_COMPILATION',
+-  '-DSYSCONFDIR="@0@"'.format(pango_sysconfdir),
+-  '-DLIBDIR="@0@"'.format(pango_libdir),
++  '-DSYSCONFDIR="/var/empty"',
++  '-DLIBDIR="/var/empty"',
+ ]
+ 
+ pango_inc = include_directories('.')

@@ -94,9 +94,9 @@ else. Several measures prevent that:
   directory and to devices. It cannot read files of the user or run their programs, and
   the same goes for Homebrew, MacPorts, Nix, `/usr/local`, and `/Library/Frameworks`. If
   the sandbox does not start, the build stops.
-- The source and the downloaded tools are compared with their checksums before the sandbox
-  starts. The tools are unpacked inside of it, into the work directory. Only the commands of the
-  recipe have them in `PATH`.
+- The source, the downloaded tools, and the crates of Rust are compared with their checksums
+  before the sandbox starts. The tools are unpacked inside of it, into the work directory.
+  Only the commands of the recipe have them in `PATH`.
 - Builds are never cross-compiled. Each platform builds on its own hardware, so that the
   tests of the package run too.
 
@@ -151,18 +151,42 @@ Some packages are exceptions to the first point, because their source has no tes
 that need more programs, or because some tests cannot pass here. `test/consumer` uses all of them
 too.
 
-| Package      | Instead of its own tests                                                                                                           |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| libgccjit    | Compiles and runs an example. [Its section](packages.md#how-libgccjit-is-built) says why                                           |
-| libwebp      | Encodes a picture without loss, decodes it, and compares both                                                                      |
-| lerc         | The test program of the project, which a patch adds to its build                                                                   |
-| zstd         | The tests of the library, with less time for random input, and without the program                                                 |
-| sqlite       | Runs statements with full-text search and an R-tree, and compares the result                                                       |
-| tree-sitter  | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library                                               |
-| libunistring | All tests. A patch changes a letter in the input of eight, because of [the iconv of macOS](packages.md#libunistring-and-libidn2)   |
-| p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these |
-| gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                |
-| dbus         | The tests that need no GLib. Most need a library that is not safe to ship, so they have their own build                            |
+| Package      | Instead of its own tests                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| libgccjit    | Compiles and runs an example. [Its section](packages.md#how-libgccjit-is-built) says why                                             |
+| libwebp      | Encodes a picture without loss, decodes it, and compares both                                                                        |
+| lerc         | The test program of the project, which a patch adds to its build                                                                     |
+| zstd         | The tests of the library, with less time for random input, and without the program                                                   |
+| sqlite       | Runs statements with full-text search and an R-tree, and compares the result                                                         |
+| tree-sitter  | Nothing. The tests need Rust and downloads, so only `test/consumer` uses the library                                                 |
+| libunistring | All tests. A patch changes a letter in the input of eight, because of [the iconv of macOS](packages.md#libunistring-and-libidn2)     |
+| p11-kit      | The tests, without those of the trust module. Three tests only pretend to be setgid programs, because the sandbox cannot run these   |
+| gnutls       | The tests, without the ones that need [programs or features that are not here](#what-is-not-tested)                                  |
+| dbus         | The tests that need no GLib. Most need a library that is not safe to ship, so they have their own build                              |
+| glib         | The tests, without the one of the trash, which would write into the trash of the user. GLib itself leaves out five on macOS          |
+| graphite2    | The tests, without six that compare the result with a stored one. They need fontTools for Python                                     |
+| gdk-pixbuf   | The tests, without five. [Two of them](#tests-that-use-too-much-memory) use too much memory, and three need `glib-compile-resources` |
+| dav1d        | The tests that compare the assembly code with the code in C. The build downloads checkasm for them. No tests decode a video          |
+| harfbuzz     | The tests. One of them no longer uses the shaper of CoreText, which macOS 27 changed                                                 |
+| cairo        | The tests that draw into images in memory. Those with text, and five with old pictures, have to fail                                 |
+| pango        | The tests. [Some of them](#tests-of-pango-with-coretext) are allowed to fail, or skip themselves                                     |
+| librsvg      | The tests. Those that compare a picture with text skip themselves, because CoreText gives letters other widths than FreeType         |
+
+### Tests of Pango with CoreText
+
+These tests are allowed to fail, because Pango cannot do with CoreText what they expect: to add a font from a
+file, to describe the small caps of a font as a feature, and to use a font after its font map is gone. The tests of
+itemizing skip themselves, because macOS does not have the font Cantarell.
+
+### Tests that use too much memory
+
+`pixbuf-fail` and `pixbuf-randomly-modified` of gdk-pixbuf must never run on macOS without a limit. They read a
+damaged PNG file that claims to have 935820 by 854554 pixels. The library asks for memory for all of them, and
+macOS does not refuse. Each test used about 180 GB before the disk was full of swap files, and then every
+program on that Mac had problems. The tests set a limit for themselves with `RLIMIT_DATA`, but macOS ignores it.
+
+This is also true for the library: a program that opens such a PNG file with gdk-pixbuf can use all memory. Emacs
+does not open files with it.
 
 ### Functions that are too new
 
@@ -185,7 +209,9 @@ This has limits:
   [`availability.ts`](../src/build/macos/availability.ts) has the exceptions that the
   compiler and the linker add by themselves. Other packages can need more of them. Before you
   add one, look up since when macOS has it.
-- It works for C names. The next section is about C++.
+- It works for C names and for classes of Objective-C. The next section is about C++. A library does not
+  import the methods of Objective-C by name, so for these there is only the warning of the compiler,
+  which is an error in every build.
 - It trusts Apple's headers, and it cannot see a function that changed its behavior.
 
 If the warnings make a check of a configure script fail wrongly, set the result of that
@@ -228,6 +254,12 @@ may need a new `schemaVersion`.
   mode. They skip themselves. A patch does the same for one test of OCSP, because the `openssl` of macOS
   does not know an option that it needs. For 16 of its 25 fuzz tests, the source archive has no data.
 - The tests of D-Bus that need GLib.
+- Text in cairo and librsvg, compared with stored pictures. Those have the letters of FreeType. librsvg tests
+  the layout of text with a special font. `test/consumer` checks that an SVG image has text in ten scripts,
+  that macOS has fonts for them, and that librsvg joins Arabic and Devanagari letters.
+- The tests of dav1d that decode videos. The videos are in another repository. `test/consumer` decodes one small
+  AVIF picture.
+- 180 of the 723 pictures in the tests of librsvg, because they have text.
 - A real smart card, the bus of Homebrew, and a TLS connection to another computer.
 - p11-kit in a program that is really setgid.
 - That two builds give the same bytes. They do not.

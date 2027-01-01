@@ -10,21 +10,33 @@ Not every package has its own section. The tables at the end have what else can 
 
 ## Libraries that other packages need
 
-Emacs does not use these itself. Like all packages, they support macOS 12 or newer, on arm64 and x86_64.
+Emacs only uses two of these itself, glib and gdk-pixbuf, and only together with librsvg. Like all packages, they support macOS 12 or newer, on arm64 and x86_64.
 
-| Package                                                     | Version | Needed by       | Needs        |
-| ----------------------------------------------------------- | ------- | --------------- | ------------ |
-| [lerc](https://github.com/Esri/lerc)                        | 4.3.1   | libtiff         |              |
-| [libdeflate](https://github.com/ebiggers/libdeflate)        | 1.27    | libtiff         |              |
-| [libidn2](https://www.gnu.org/software/libidn/)             | 2.3.8   | gnutls          | libunistring |
-| [libtasn1](https://www.gnu.org/software/libtasn1/)          | 4.21.0  | gnutls          |              |
-| [libunistring](https://www.gnu.org/software/libunistring/)  | 1.5     | gnutls, libidn2 |              |
-| [mpc](https://www.multiprecision.org/mpc/)                  | 1.4.1   | libgccjit       | gmp, mpfr    |
-| [mpfr](https://www.mpfr.org)                                | 4.2.2   | libgccjit, mpc  | gmp          |
-| [nettle](https://www.lysator.liu.se/~nisse/nettle/)         | 4.0     | gnutls          | gmp          |
-| [p11-kit](https://p11-glue.github.io/p11-glue/p11-kit.html) | 0.26.6  | gnutls          |              |
-| [xz](https://tukaani.org/xz/), only liblzma                 | 5.8.5   | libtiff         |              |
-| [zstd](https://facebook.github.io/zstd/)                    | 1.6.0   | libtiff         |              |
+| Package                                                        | Version | Needed by                                   | Needs                                   |
+| -------------------------------------------------------------- | ------- | ------------------------------------------- | --------------------------------------- |
+| [cairo](https://cairographics.org)                             | 1.18.6  | librsvg, pango                              | glib, libpng, pixman, zlib              |
+| [dav1d](https://code.videolan.org/videolan/dav1d)              | 1.6.0   | librsvg                                     |                                         |
+| [fribidi](https://github.com/fribidi/fribidi)                  | 1.0.18  | pango                                       |                                         |
+| [gdk-pixbuf](https://gitlab.gnome.org/GNOME/gdk-pixbuf)        | 2.44.8  | librsvg                                     | glib, libjpeg-turbo, libpng             |
+| [glib](https://gitlab.gnome.org/GNOME/glib)                    | 2.90.3  | cairo, gdk-pixbuf, harfbuzz, librsvg, pango | pcre2, zlib                             |
+| [graphite2](https://graphite.sil.org)                          | 1.3.15  | harfbuzz                                    |                                         |
+| [harfbuzz](https://harfbuzz.github.io)                         | 15.2.0  | pango                                       | glib, graphite2                         |
+| [lerc](https://github.com/Esri/lerc)                           | 4.3.1   | libtiff                                     |                                         |
+| [libdatrie](https://github.com/tlwg/libdatrie)                 | 0.2.14  | libthai                                     |                                         |
+| [libdeflate](https://github.com/ebiggers/libdeflate)           | 1.27    | libtiff                                     |                                         |
+| [libidn2](https://www.gnu.org/software/libidn/)                | 2.3.8   | gnutls                                      | libunistring                            |
+| [libtasn1](https://www.gnu.org/software/libtasn1/)             | 4.21.0  | gnutls                                      |                                         |
+| [libthai](https://github.com/tlwg/libthai)                     | 0.1.30  | pango                                       | libdatrie                               |
+| [libunistring](https://www.gnu.org/software/libunistring/)     | 1.5     | gnutls, libidn2                             |                                         |
+| [mpc](https://www.multiprecision.org/mpc/)                     | 1.4.1   | libgccjit                                   | gmp, mpfr                               |
+| [mpfr](https://www.mpfr.org)                                   | 4.2.2   | libgccjit, mpc                              | gmp                                     |
+| [nettle](https://www.lysator.liu.se/~nisse/nettle/)            | 4.0     | gnutls                                      | gmp                                     |
+| [p11-kit](https://p11-glue.github.io/p11-glue/p11-kit.html)    | 0.26.6  | gnutls                                      |                                         |
+| [pango](https://gitlab.gnome.org/GNOME/pango)                  | 1.58.3  | librsvg                                     | cairo, fribidi, glib, harfbuzz, libthai |
+| [pcre2](https://github.com/PCRE2Project/pcre2), only for UTF-8 | 10.50   | glib                                        |                                         |
+| [pixman](https://www.pixman.org)                               | 0.46.4  | cairo                                       |                                         |
+| [xz](https://tukaani.org/xz/), only liblzma                    | 5.8.5   | libtiff                                     |                                         |
+| [zstd](https://facebook.github.io/zstd/)                       | 1.6.0   | libtiff                                     |                                         |
 
 ## Which features the packages have
 
@@ -212,6 +224,42 @@ libjpeg-turbo, libpng, libtiff, and giflib only do this work in an Emacs that wa
 - libtiff uses xz, zstd, lerc, and libwebp for more kinds of compression, and libdeflate for speed.
 - `libwebpdemux.pc` also names libwebp. Emacs 29 and 30 ask only for the first one, and use both.
 
+## librsvg
+
+librsvg draws SVG images. Emacs gets a finished picture from it, so no format of an image depends on what else
+is installed.
+
+- **Fonts** come from macOS, through CoreText. There is no fontconfig and no FreeType. So nothing has to fill a
+  cache of fonts at the first start, and the configuration files of fontconfig have no effect. The librsvg of Nix
+  has these libraries, but also draws with CoreText, so text looks the same.
+- **Emoji** have no colors. librsvg draws the outline of every letter, and fills it. This is the same in every
+  build of librsvg.
+- **Pictures inside of an SVG** can be PNG, JPEG, GIF, WebP, and AVIF. librsvg decodes them itself, in Rust, and
+  uses dav1d for AVIF. It does not need the other image libraries for that.
+- **Pictures in other files** only work if they are in the directory of the SVG, or below it. This is a rule of
+  librsvg. The program has to tell librsvg where the SVG is, which Emacs does for a file.
+
+### How librsvg is built
+
+librsvg is a library in Rust. The build downloads the compiler from the Rust project, and every crate that
+`Cargo.lock` in the source lists. It compares them with the checksums in that file before the sandbox starts.
+
+Parts of these crates and of the standard library of Rust are in `librsvg-2.2.dylib`. Their licenses are in
+`share/licenses/librsvg`: `RUST-CRATES.txt` names each crate, with the address of its source, and
+`RUST-STANDARD-LIBRARY.html` is the document of the Rust project.
+
+### The libraries below librsvg
+
+- **glib** can load modules, for example for TLS and for settings. The package has none. It looks for them in the
+  directory `gio/modules` beside `libgio-2.0.0.dylib`. If there is none, it looks in `/var/empty/gio/modules`,
+  which nobody can write to. `GIO_MODULE_DIR` and `GIO_EXTRA_MODULES` still work.
+- **glib** expects the system bus of D-Bus at `/run/dbus/system_bus_socket`, which macOS does not have.
+  `DBUS_SYSTEM_BUS_ADDRESS` can name another one. Emacs uses libdbus for D-Bus, and not glib.
+- **gdk-pixbuf** has PNG and JPEG in the library, and no files for other formats. `GDK_PIXBUF_MODULE_FILE` still
+  works. Emacs uses this library only for the finished picture.
+- **libthai** has its dictionary in the library. In other builds it is a file below the prefix. `LIBTHAI_DICTDIR`
+  still works.
+
 ## SQLite
 
 SQLite can load extensions, which the one of macOS cannot. That is the reason for the package.
@@ -246,34 +294,51 @@ These libraries look for configuration, certificates, sockets, and similar files
 nobody knows the prefix when the library is built. The table leaves out programs of macOS and directories for
 temporary files.
 
-| Package   | Path                                            | Use                                                            |
-| --------- | ----------------------------------------------- | -------------------------------------------------------------- |
-| libgccjit | `/var/empty`                                    | Files of GCC, so there are none                                |
-| libxml2   | `/etc/xml/catalog`                              | The default catalog                                            |
-| gnutls    | `/etc/ssl/cert.pem`                             | The certificates that it trusts                                |
-| gnutls    | `/etc/gnutls/config`, `/etc/gnutls/pkcs11.conf` | Configuration of the administrator                             |
-| p11-kit   | `/etc/pkcs11`, and `~/.config/pkcs11`           | Configuration of the administrator and of the user             |
-| p11-kit   | `/var/empty`                                    | Configuration and modules of other packages, so there are none |
-| p11-kit   | `/run`, `/var/run`                              | Sockets of its server, which the package does not have         |
-| dbus      | `/var/run/dbus/system_bus_socket`               | The system bus. This is the path in the specification          |
-| dbus      | `/var/lib/dbus/machine-id`, `/etc/machine-id`   | The ID of the machine, if there is one                         |
-| dbus      | `/tmp`                                          | Sockets of servers                                             |
+| Package                 | Path                                                | Use                                                            |
+| ----------------------- | --------------------------------------------------- | -------------------------------------------------------------- |
+| libgccjit               | `/var/empty`                                        | Files of GCC, so there are none                                |
+| libxml2                 | `/etc/xml/catalog`                                  | The default catalog                                            |
+| gnutls                  | `/etc/ssl/cert.pem`                                 | The certificates that it trusts                                |
+| gnutls                  | `/etc/gnutls/config`, `/etc/gnutls/pkcs11.conf`     | Configuration of the administrator                             |
+| p11-kit                 | `/etc/pkcs11`, and `~/.config/pkcs11`               | Configuration of the administrator and of the user             |
+| p11-kit                 | `/var/empty`                                        | Configuration and modules of other packages, so there are none |
+| p11-kit                 | `/run`, `/var/run`                                  | Sockets of its server, which the package does not have         |
+| dbus                    | `/var/run/dbus/system_bus_socket`                   | The system bus. This is the path in the specification          |
+| dbus                    | `/var/lib/dbus/machine-id`, `/etc/machine-id`       | The ID of the machine, if there is one                         |
+| dbus                    | `/tmp`                                              | Sockets of servers                                             |
+| glib                    | `/etc/xdg`, `/usr/local/share`, `/usr/share`        | The default directories of the XDG specification               |
+| glib                    | `/etc/glib-2.0/settings`                            | Settings of the administrator                                  |
+| glib                    | `/usr/share/zoneinfo`, `/etc/localtime`, and others | Time zones                                                     |
+| glib                    | `/etc/machine-id`, `/var/lib/dbus/machine-id`       | The ID of the machine, if there is one                         |
+| glib                    | `/run/dbus/system_bus_socket`                       | The system bus of D-Bus                                        |
+| glib                    | `/.flatpak-info`, `/usr/bin/snapctl`                | To find out if it runs in a container of Linux                 |
+| glib                    | `/etc/fstab`, `/etc/resolv.conf`                    | Mounted disks, and changes of the name servers                 |
+| glib                    | `/usr/share/locale/locale.alias`                    | Other names of languages                                       |
+| glib                    | `/proc`                                             | Processes. macOS does not have it                              |
+| glib, gdk-pixbuf, pango | `/var/empty`                                        | Modules and configuration of the prefix, so there are none     |
 
 ## What is left out
 
 Except for `fts3_tokenizer`, the libraries of Nix that `build-emacs-for-macos` used did not have these either, or its
 application did not contain them, or Emacs does not need them.
 
-| Package       | What is left out                                        | What a user of Emacs loses                                     |
-| ------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
-| sqlite        | `fts3_tokenizer` with values in the text of the SQL     | Only this form, which SQLite calls unsafe. Bound values work   |
-| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`       | SQL that uses these                                            |
-| libtiff       | JBIG                                                    | TIFF files with this kind of compression, mostly from fax      |
-| libjpeg-turbo | The TurboJPEG API                                       | Nothing. Emacs uses the API of libjpeg                         |
-| libwebp       | libwebpmux, which writes animations, and libwebpdecoder | Nothing. Emacs only reads WebP                                 |
-| lcms2         | The plugins with the GPL license                        | Some speed                                                     |
-| libxml2       | Compressed files, and ICU                               | Encodings that only ICU knows. Emacs passes the text itself    |
-| gnutls        | Brotli and Zstandard for certificates                   | Nothing. A server then sends them with zlib, or not compressed |
-| gnutls        | DANE, TPM, and the C++ library                          | Nothing. Emacs does not use them                               |
-| p11-kit       | The trust module, the server, and the programs          | Nothing. That application did not have them                    |
-| dbus          | The bus, its programs, and the start through X11        | Nothing. The bus always came from another package              |
+| Package       | What is left out                                            | What a user of Emacs loses                                     |
+| ------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
+| sqlite        | `fts3_tokenizer` with values in the text of the SQL         | Only this form, which SQLite calls unsafe. Bound values work   |
+| sqlite        | STAT4, ICU, and `LIMIT` for `UPDATE` and `DELETE`           | SQL that uses these                                            |
+| libtiff       | JBIG                                                        | TIFF files with this kind of compression, mostly from fax      |
+| libjpeg-turbo | The TurboJPEG API                                           | Nothing. Emacs uses the API of libjpeg                         |
+| libwebp       | libwebpmux, which writes animations, and libwebpdecoder     | Nothing. Emacs only reads WebP                                 |
+| lcms2         | The plugins with the GPL license                            | Some speed                                                     |
+| libxml2       | Compressed files, and ICU                                   | Encodings that only ICU knows. Emacs passes the text itself    |
+| gnutls        | Brotli and Zstandard for certificates                       | Nothing. A server then sends them with zlib, or not compressed |
+| gnutls        | DANE, TPM, and the C++ library                              | Nothing. Emacs does not use them                               |
+| p11-kit       | The trust module, the server, and the programs              | Nothing. That application did not have them                    |
+| dbus          | The bus, its programs, and the start through X11            | Nothing. The bus always came from another package              |
+| librsvg       | `rsvg-convert`, and the plugin for gdk-pixbuf               | Nothing                                                        |
+| glib          | Translations, the programs, libgirepository, and libgthread | Nothing                                                        |
+| gdk-pixbuf    | All formats except for PNG and JPEG                         | Nothing. Only librsvg uses it, for finished pictures           |
+| cairo         | FreeType, fontconfig, X11, and the script interpreter       | Nothing. It draws with the fonts of macOS                      |
+| pango         | FreeType, fontconfig, X11, and the programs                 | The configuration files of fontconfig                          |
+| harfbuzz      | FreeType, ICU, and the libraries for subsets and drawing    | Nothing. Pango does not use them                               |
+| pcre2         | The libraries for UTF-16 and UTF-32                         | Nothing. GLib does not use them                                |

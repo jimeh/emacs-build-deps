@@ -33,7 +33,7 @@ export function buildContext(
       await run(["ctest", "--output-on-failure", "--no-tests=error"], objects);
       await run(["cmake", "--install", objects]);
     },
-    async meson({ configure, install = [] }) {
+    async meson({ configure, install = [], timeoutMultiplier }) {
       const objects = join(dirname(source), "objects");
       const meson = (command: string, ...args: string[]) =>
         run(["meson.py", command, "-C", objects, ...args]);
@@ -52,7 +52,12 @@ export function buildContext(
       const tests: unknown[] = await Bun.file(join(objects, "meson-info/intro-tests.json")).json();
       if (tests.length === 0) throw new Error("the Meson build has no tests");
       await meson("compile", `-j${jobs}`);
-      await meson("test", "--print-errorlogs", `--num-processes=${jobs}`);
+      await meson(
+        "test",
+        "--print-errorlogs",
+        `--num-processes=${jobs}`,
+        ...(timeoutMultiplier ? [`--timeout-multiplier=${timeoutMultiplier}`] : []),
+      );
       await meson("install", "--no-rebuild", ...install);
     },
   };

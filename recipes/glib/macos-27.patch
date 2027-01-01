@@ -1,0 +1,12 @@
+Does not look for pipe2, which is new in macOS 27. Code that uses it does not start on an older
+system. This patch can go away when macOS 27 is the oldest supported system.
+--- a/meson.build
++++ b/meson.build
+@@ -748,7 +748,6 @@
+   'memmem',
+   'mmap',
+   'newlocale',
+-  'pipe2',
+   'poll',
+   'prlimit',
+   'readlink',

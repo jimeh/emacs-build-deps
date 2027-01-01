@@ -1,0 +1,53 @@
+Changes three tests that cannot work on macOS:
+- "pixbuf-fail" and "pixbuf-randomly-modified" read a damaged PNG file with 935820 x 854554 pixels.
+  macOS promises the 2.4 TB for it, and the tests then use memory until the disk is full of swap
+  files. Their own limit for memory has no effect on macOS. Nixpkgs runs no tests at all.
+- "pixbuf-readonly-to-mutable" maps /dev/zero, which macOS cannot do.
+This patch can go away when the tests of gdk-pixbuf do this themselves.
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -69,9 +69,7 @@
+     'needs_resources': true,
+     'skip': no_resources,
+   },
+-  'pixbuf-fail': { 'suites': ['conform', 'slow'], },
+   'pixbuf-icon-serialize': { 'suites': ['conform'], },
+-  'pixbuf-randomly-modified': { 'suites': ['slow'], 'skip': enabled_loaders.contains('glycin') },
+   'pixbuf-threads': { 'suites': ['io'], },
+   'pixbuf-gif': {
+     'suites': ['io'],
+--- a/tests/pixbuf-readonly-to-mutable.c
++++ b/tests/pixbuf-readonly-to-mutable.c
+@@ -17,6 +17,8 @@
+  * along with this program; if not, see <http://www.gnu.org/licenses/>.
+  */
+ 
++/* For MAP_ANON. */
++#define _DARWIN_C_SOURCE
+ #include "gdk-pixbuf/gdk-pixbuf.h"
+ #include "test-common.h"
+ #include <errno.h>
+@@ -65,7 +67,6 @@
+     int pagesize;
+     int pages;
+     int r;
+-    int zero_fd;
+     gsize pixlen;
+ 
+     pagesize = sysconf (_SC_PAGESIZE);
+@@ -76,14 +77,11 @@
+ 
+     buf = g_new0 (MappedBuf, 1);
+     buf->len = pages * pagesize;
+-    zero_fd = open("/dev/zero", O_RDWR);
+-    g_assert(zero_fd != -1);
+     saved_errno = errno;
+     errno = 0;
+-    buf->buf = mmap (NULL, buf->len, PROT_READ | PROT_WRITE, MAP_PRIVATE, zero_fd, 0);
++    buf->buf = mmap (NULL, buf->len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+     g_assert_true (errno >= 0);
+     errno = saved_errno;
+-    close(zero_fd);
+ 
+     memcpy (buf->buf, gdk_pixbuf_get_pixels (reference), pixlen);
+ 

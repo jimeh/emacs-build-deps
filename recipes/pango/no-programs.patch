@@ -1,0 +1,13 @@
+Leaves out the programs, such as pango-view. The packages do not ship them, no test uses them, and
+on macOS they need glib-compile-resources, which the package glib does not have.
+This patch is always needed.
+--- a/meson.build
++++ b/meson.build
+@@ -566,7 +566,6 @@
+ pango_inc = include_directories('pango')
+ 
+ subdir('pango')
+-subdir('utils')
+ subdir('tools')
+ subdir('docs')
+ if get_option('build-testsuite')

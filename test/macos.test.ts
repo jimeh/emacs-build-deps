@@ -14,7 +14,7 @@ import {
   targetFlags,
   type Toolchain,
 } from "../src/build/macos/toolchain.ts";
-import { attempt, capture } from "../src/build/run.ts";
+import { attempt, capture, run } from "../src/build/run.ts";
 import { makeRecipe, temporaryDirectory, writeFiles } from "./helpers.ts";
 
 const target = "12.0";
@@ -172,6 +172,24 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
           `no header of the check declares ${symbol} from ${library}`,
         ]);
       }
+    });
+
+    test("checks the classes of Objective-C", async () => {
+      const check = (...symbols: string[]) =>
+        checkAvailability(
+          toolchain,
+          arch,
+          target,
+          symbols.map((symbol) => ({ symbol, library: "Foundation" })),
+          ["Foundation/Foundation.h"],
+          work,
+        );
+      expect(await check("_OBJC_CLASS_$_NSString", "_OBJC_METACLASS_$_NSBundle")).toEqual([]);
+      // The second one is new in macOS 14.
+      expect(await check("_OBJC_CLASS_$_NoSuchClass", "_OBJC_CLASS_$_NSTermOfAddress")).toEqual([
+        "no header of the check declares _OBJC_CLASS_$_NoSuchClass from Foundation",
+        expect.stringMatching(/NSTermOfAddress.* from Foundation: .*macOS 14\.0 or newer/),
+      ]);
     });
 
     test("compares C++ functions with a list, and reports all that are missing", async () => {
@@ -564,11 +582,25 @@ Cflags: -I\${includedir} -isystem /usr/include
       expect(await Bun.file(join(path!, "a")).exists()).toBe(true);
       await expect(unpack("a-1/bin", ["a", "b"])).rejects.toThrow("a.zip has no program a-1/bin/b");
     });
+
+    test("can come from a script", async () => {
+      await writeFiles(work, { "a-1/a.in": "#!/bin/sh\n" });
+      const file = join(work, "a.zip");
+      await capture(["/usr/bin/tar", "-a", "-cf", file, "-C", work, "a-1"]);
+      const tool = { version: "1", url: "", sha256: "", file, directory: "bin", programs: ["a"] };
+      const unpack = (prepare: string) =>
+        unpackTools([{ ...tool, prepare }], join(work, prepare.split(" ")[0]!), (argv, cwd) =>
+          run(argv, cwd ? { cwd } : {}),
+        );
+      const [path] = await unpack("mkdir bin; cp a-1/a.in bin/a; chmod +x bin/a");
+      expect(await Bun.file(join(path!, "a")).text()).toBe("#!/bin/sh\n");
+      await expect(unpack("false; true")).rejects.toThrow();
+    });
   });
 
   describe("sandbox", () => {
     /** Runs a shell command as a build would, and returns its exit status. */
-    async function run(script: string, directory = work): Promise<number> {
+    async function runSandboxed(script: string, directory = work): Promise<number> {
       const isolation = await sandbox(directory, toolchain.developerDirectory);
       const { code } = await attempt([...isolation, "/bin/sh", "-c", script], {
         cwd: directory,
@@ -581,7 +613,7 @@ Cflags: -I\${includedir} -isystem /usr/include
       const server = Bun.serve({ port: 0, fetch: () => new Response("ok") });
       const fetch = `/usr/bin/curl -sf http://127.0.0.1:${server.port}/`;
       expect((await attempt(["/bin/sh", "-c", fetch])).code).toBe(0);
-      expect(await run(fetch)).not.toBe(0);
+      expect(await runSandboxed(fetch)).not.toBe(0);
       await server.stop();
     });
 
@@ -672,16 +704,16 @@ print(json.dumps(results))
         });
         await capture(["/bin/chmod", "+x", join(outside, "program")]);
         const inside = join(outside, "work");
-        expect(await run(`cat ${outside}/secret`)).not.toBe(0);
-        expect(await run(`${outside}/program`)).not.toBe(0);
+        expect(await runSandboxed(`cat ${outside}/secret`)).not.toBe(0);
+        expect(await runSandboxed(`${outside}/program`)).not.toBe(0);
         // A work directory inside the home directory still works.
-        expect(await run("cat file >copy && mkdir -p $PWD/a/b && cd a/b", inside)).toBe(0);
-        expect(await run(`touch ${outside}/new`, inside)).not.toBe(0);
-        expect(await run(`cat ${outside}/secret`, inside)).not.toBe(0);
+        expect(await runSandboxed("cat file >copy && mkdir -p $PWD/a/b && cd a/b", inside)).toBe(0);
+        expect(await runSandboxed(`touch ${outside}/new`, inside)).not.toBe(0);
+        expect(await runSandboxed(`cat ${outside}/secret`, inside)).not.toBe(0);
       } finally {
         await rm(outside, { recursive: true });
       }
-      expect(await run("echo >/dev/null")).toBe(0);
+      expect(await runSandboxed("echo >/dev/null")).toBe(0);
     });
 
     test("denies Homebrew and other packages", async () => {
@@ -697,12 +729,12 @@ print(json.dumps(results))
         expect(profile).toContain(`(subpath "${path}")`);
       }
       // Every Mac has this directory.
-      expect(await run("ls /usr/local")).not.toBe(0);
+      expect(await runSandboxed("ls /usr/local")).not.toBe(0);
     });
 
     test("still runs the compiler", async () => {
       await Bun.write(join(work, "a.c"), "int main(void) { return 0; }\n");
-      expect(await run(`${toolchain.cc} -o a a.c && ./a`)).toBe(0);
+      expect(await runSandboxed(`${toolchain.cc} -o a a.c && ./a`)).toBe(0);
     });
   });
 });
