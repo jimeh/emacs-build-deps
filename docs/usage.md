@@ -95,7 +95,8 @@ for Tree-sitter, which has no dependencies.
 ## Build Emacs
 
 1. Choose packages from the table in the [README](../README.md#packages). By default, `configure`
-   only stops if GnuTLS is missing. Without one of the others, it turns off a feature, and continues.
+   only stops if GnuTLS is missing. Without one of the others, it continues. It turns off a feature,
+   or for SQLite, libxml2, and zlib uses the library of macOS.
 2. Unpack them into one prefix, with the packages that the column "Also unpack" names.
 3. Give the prefix to the `configure` script of Emacs. Emacs 29 also needs the option
    `--with-native-compilation` to use libgccjit. Later versions use it by default.
@@ -128,7 +129,8 @@ without it.
   what is not in the prefix.
 - If `configure` finds `brew` or `port` in `PATH`, it also looks for the libgccjit of Homebrew or
   MacPorts. If one of these has libgccjit, use a `PATH` without `brew` and `port`. Then `configure` does
-  not find the `pkg-config` beside them either, so name it:
+  not find the `pkg-config` beside them either, so name it. This is the one of Homebrew on Apple
+  silicon:
 
   ```bash
   PATH=/usr/bin:/bin:/usr/sbin:/sbin ./configure PKG_CONFIG=/opt/homebrew/bin/pkg-config \
@@ -137,8 +139,9 @@ without it.
     LDFLAGS="-L/path/to/prefix/lib -Wl,-rpath,/path/to/prefix/lib"
   ```
 
-At the end, `configure` prints which libraries Emacs uses. Look for a `no` that you did not expect.
-After the build, `otool -L` shows which files the program loads.
+At the end, `configure` prints which libraries Emacs uses. Look for a `no` that you did not expect. A
+`yes` does not show if the library comes from the prefix or from macOS. After the build, `otool -L`
+shows which files the program loads.
 
 These packages need more attention:
 
