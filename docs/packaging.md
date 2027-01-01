@@ -30,6 +30,8 @@ explains how a build works, and [Releases](releasing.md) explains how to publish
 9. Document the package:
    - If Emacs itself uses it, add it to the table in the [README](../README.md#packages). Otherwise add
      it to the [libraries that other packages need](packages.md#libraries-that-other-packages-need).
+   - Look at the lists in [Use the archives](usage.md): packages without a `.pc` file, libraries that the
+     `configure` script of Emacs does not find with `pkg-config`, and packages that need more attention.
    - Add what a user has to know to [Packages](packages.md): a section if it needs something or behaves
      differently, its [absolute paths](packages.md#absolute-paths-in-the-libraries), and
      [what is left out](packages.md#what-is-left-out).

@@ -4,13 +4,13 @@ This document has what is special about each package: what it needs, what it doe
 builds of the library, and what is left out. The [README](../README.md#packages) lists the libraries
 that Emacs uses, and [Use the archives](usage.md) explains how to unpack and link them.
 
-Not every package has its own section. The tables at the end cover all of them: the
+Not every package has its own section. The tables at the end have what else can matter to a user: the
 [absolute paths](#absolute-paths-in-the-libraries) in the libraries, and
 [what is left out](#what-is-left-out).
 
 ## Libraries that other packages need
 
-Emacs does not use these itself.
+Emacs does not use these itself. Like all packages, they support macOS 12 or newer, on arm64 and x86_64.
 
 | Package                                                     | Version | Needed by       | Needs        |
 | ----------------------------------------------------------- | ------- | --------------- | ------------ |
@@ -36,8 +36,8 @@ one costs another package or more code to keep up to date.
 This does not bring back what a newer version removed. libxml2 no longer exports the functions
 `xmlUCS*`, and zstd has no `ZSTD_copyCCtx` and `ZSTD_copyDCtx`. Emacs 29 to 32 call none of them.
 
-Translations of messages are off. The messages were in English before too, because the application had no
-translations.
+Translations of messages are off. In the application of `build-emacs-for-macos`, the messages were in English
+before too, because it had no translations.
 
 ## libgccjit
 
@@ -242,7 +242,9 @@ character, so the tests still check how the library handles such an error.
 
 ## Absolute paths in the libraries
 
-These libraries look for files outside of the prefix, because nobody knows the prefix when the library is built.
+These libraries look for configuration, certificates, sockets, and similar files outside of the prefix, because
+nobody knows the prefix when the library is built. The table leaves out programs of macOS and directories for
+temporary files.
 
 | Package   | Path                                            | Use                                                            |
 | --------- | ----------------------------------------------- | -------------------------------------------------------------- |
@@ -259,7 +261,7 @@ These libraries look for files outside of the prefix, because nobody knows the p
 
 ## What is left out
 
-Except for `fts3_tokenizer`, the libraries of Nix that `build-emacs-for-macos` used did not have these either, or the
+Except for `fts3_tokenizer`, the libraries of Nix that `build-emacs-for-macos` used did not have these either, or its
 application did not contain them, or Emacs does not need them.
 
 | Package       | What is left out                                        | What a user of Emacs loses                                     |
@@ -273,5 +275,5 @@ application did not contain them, or Emacs does not need them.
 | libxml2       | Compressed files, and ICU                               | Encodings that only ICU knows. Emacs passes the text itself    |
 | gnutls        | Brotli and Zstandard for certificates                   | Nothing. A server then sends them with zlib, or not compressed |
 | gnutls        | DANE, TPM, and the C++ library                          | Nothing. Emacs does not use them                               |
-| p11-kit       | The trust module, the server, and the programs          | Nothing. The application did not have them                     |
+| p11-kit       | The trust module, the server, and the programs          | Nothing. That application did not have them                    |
 | dbus          | The bus, its programs, and the start through X11        | Nothing. The bus always came from another package              |

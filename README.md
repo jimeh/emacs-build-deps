@@ -57,7 +57,8 @@ else.
 
 Every version of a package has its own
 [release](https://github.com/jimeh/emacs-build-deps/releases), with a tag such as `zlib-1.4-r1`.
-The last number is the revision of our recipe. Take the highest one for the version.
+The last number is the revision of our recipe. Take the highest one for the version. A version that is
+new in the tables can be missing for a while, because we publish it after the change is merged.
 
 This downloads packages for your Mac, compares them with their checksums, and unpacks them into
 one directory. List the tag of every package that you need, with the ones that those need:
@@ -75,15 +76,16 @@ for tag in zlib-1.4-r1 libpng-1.6.59-r2; do
 done
 ```
 
-Then compile a program with them. You need a compiler and `pkg-config`, and nothing of this
-repository:
+Then compile a program with them. You need a compiler and `pkg-config`, which macOS does not
+include, and nothing of this repository:
 
 ```bash
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
 cc -o program program.c $(pkg-config --cflags --libs libpng) -Wl,-rpath,"$prefix/lib"
 ```
 
-To build Emacs, give its `configure` script the same directory:
+To build Emacs, first unpack the packages that it uses in the same way. It needs at least gnutls, with
+all that the table names for it. Then give the directory to its `configure` script:
 
 ```bash
 ./configure PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" \
@@ -114,9 +116,11 @@ To build Emacs, give its `configure` script the same directory:
 - **Described.** `manifest.json` in each release has the compiler, its flags, the dependencies, and
   the symbols of each library.
 
-There are limits. CI runs the archives on macOS 15 and 27, but macOS 12 to 14 only have static
-checks. Two builds of the same source do not give the same bytes, so you cannot reproduce an
-archive exactly. [What is not tested](docs/design.md#what-is-not-tested) has the full list.
+There are limits. CI runs the archives on macOS 15 and 27, and on Intel only on macOS 15. For macOS 12
+to 14 there are only static checks. The isolation protects from accidents, and is not made to stop
+malicious code in the source of a library. Two builds of the same source do not give the same bytes, so
+you cannot reproduce an archive exactly. [Design](docs/design.md#what-is-not-tested) has the list of
+what is not tested.
 
 ## Documentation
 

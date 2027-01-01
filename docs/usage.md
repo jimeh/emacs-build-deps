@@ -31,7 +31,7 @@ shasum -a 256 --check --ignore-missing SHA256SUMS
 
 The checksums come from the same place as the archive, so they do not show who made it. The
 attestation does. This needs the [GitHub CLI](https://cli.github.com), and proves that the release
-workflow of this repository built the archive from `main`:
+workflow of this repository published the archive from `main`:
 
 ```bash
 gh attestation verify libpng-1.6.59-r2-macos-arm64.tar.xz \
@@ -39,6 +39,9 @@ gh attestation verify libpng-1.6.59-r2-macos-arm64.tar.xz \
   --signer-workflow jimeh/emacs-build-deps/.github/workflows/release.yml \
   --source-ref refs/heads/main
 ```
+
+The release workflow can reuse a build that an earlier run of CI made from `main`. In the manifest,
+`build.commit` of each platform names the commit that the archive was built from.
 
 Only the archives have this attestation. To check any file of a release, compare it with the
 release that GitHub locked:
@@ -54,15 +57,25 @@ the digest in every build. `build-emacs-for-macos` does this with its
 ## Unpack and compile
 
 An archive has `include/`, `lib/`, and `share/licenses/<name>/` at the top, without a directory
-around them. Unpack all archives into one directory, the prefix. This is the layout that we test. Use
-only one version of each package in a prefix, because their files have the same names.
+around them. Unpack all archives into one directory, the prefix. Use only one version of each package
+in a prefix, because their files have the same names. The tests use this layout, with a separate prefix
+for each version of Tree-sitter.
 
 A package also needs its dependencies, and what those need. The `dependencies` in its manifest name
-the releases that it was built with. `pkg-config` also reads the `.pc` files of most dependencies, so
-unpack all of them before you compile.
+the releases that it was built with. This prints them for GnuTLS, if you have `jq`:
 
-- **Compiler flags:** `pkg-config` has them, if `PKG_CONFIG_PATH` has the directory `lib/pkgconfig`
-  of the prefix. The `.pc` files find the prefix from their own location, so you can move it.
+```bash
+releases=https://github.com/jimeh/emacs-build-deps/releases/download
+curl -fsSL "$releases/gnutls-3.8.14-r1/manifest.json" |
+  jq -r '.platforms["macos-arm64"].dependencies[].tag'
+```
+
+A newer release of a dependency works too, if [the set still fits together](#combine-releases).
+`pkg-config` also reads the `.pc` files of most dependencies, so unpack all of them before you compile.
+
+- **Compiler flags:** `pkg-config` prints them, if `PKG_CONFIG_PATH` has the directory `lib/pkgconfig`
+  of the prefix. macOS does not include this program. The `.pc` files find the prefix from their own
+  location, so you can move it.
 - **Packages without a `.pc` file:** giflib, libgccjit, and libunistring. Name the directories
   yourself, for example for libgccjit:
 
@@ -81,7 +94,11 @@ for Tree-sitter, which has no dependencies.
 
 ## Build Emacs
 
-Unpack the packages that Emacs uses, and give their directory to the `configure` script of Emacs:
+1. Choose packages from the table in the [README](../README.md#packages). By default, `configure`
+   only stops if GnuTLS is missing. Without one of the others, it turns off a feature, and continues.
+2. Unpack them into one prefix, with the packages that the column "Also unpack" names.
+3. Give the prefix to the `configure` script of Emacs. Emacs 29 also needs the option
+   `--with-native-compilation` to use libgccjit. Later versions use it by default.
 
 ```bash
 ./configure PKG_CONFIG_LIBDIR=/path/to/prefix/lib/pkgconfig \
@@ -110,10 +127,18 @@ without it.
   With that, the `pkg-config` of Homebrew also finds the packages of Homebrew, and Emacs uses them for
   what is not in the prefix.
 - If `configure` finds `brew` or `port` in `PATH`, it also looks for the libgccjit of Homebrew or
-  MacPorts. Use a `PATH` without them if one of these has libgccjit.
+  MacPorts. If one of these has libgccjit, use a `PATH` without `brew` and `port`. Then `configure` does
+  not find the `pkg-config` beside them either, so name it:
 
-At the end, `configure` prints which libraries Emacs uses. After the build, `otool -L` shows which
-files the program loads.
+  ```bash
+  PATH=/usr/bin:/bin:/usr/sbin:/sbin ./configure PKG_CONFIG=/opt/homebrew/bin/pkg-config \
+    PKG_CONFIG_LIBDIR=/path/to/prefix/lib/pkgconfig \
+    CPPFLAGS=-I/path/to/prefix/include \
+    LDFLAGS="-L/path/to/prefix/lib -Wl,-rpath,/path/to/prefix/lib"
+  ```
+
+At the end, `configure` prints which libraries Emacs uses. Look for a `no` that you did not expect.
+After the build, `otool -L` shows which files the program loads.
 
 These packages need more attention:
 
@@ -129,13 +154,17 @@ These packages need more attention:
    such as `Contents/Frameworks`. The names for the linker, such as `libz.dylib`, are links to them,
    and the application does not need them. Keep all libraries in the same directory, so that they find
    each other.
-2. Give the program an rpath to that directory, such as `@executable_path/../Frameworks` for a program
-   in `Contents/MacOS`.
+2. Replace the rpath to the prefix with one to that directory. For a program in `Contents/MacOS`:
+
+   ```bash
+   install_name_tool -rpath /path/to/prefix/lib @executable_path/../Frameworks program
+   ```
+
 3. If you use libgccjit, also copy its
    [support files](packages.md#libgccjit-in-an-application).
 4. Copy the licenses from `share/licenses`.
 5. Sign the libraries, and then the application. The archives have only ad hoc signatures, without an
-   identity. If something changes a library, such as `install_name_tool`, sign it again.
+   identity. If something changes a library or a program, such as `install_name_tool`, sign it again.
 
 ## Combine releases
 
@@ -154,5 +183,5 @@ the patches, and the licenses. For each platform it has:
 - the compiler, the versions of Xcode and the SDK, the other tools, and the flags. Paths of the build
   machine appear as `<work>` and `<sdk>`
 - each library with its install name, versions, and exported symbols
-- the static libraries that the package reads at run time, which only libgccjit has
+- the static libraries that the package reads at run time, if there are any, as for libgccjit
 - each dependency, with the digest of its archive, and what the package uses from it
