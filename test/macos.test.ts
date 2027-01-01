@@ -180,15 +180,15 @@ describe.skipIf(process.platform !== "darwin")("macOS", () => {
           toolchain,
           arch,
           target,
-          symbols.map((symbol) => ({ symbol, library: "AppKit" })),
-          ["AppKit/AppKit.h"],
+          symbols.map((symbol) => ({ symbol, library: "Foundation" })),
+          ["Foundation/Foundation.h"],
           work,
         );
-      expect(await check("_OBJC_CLASS_$_NSImage", "_OBJC_METACLASS_$_NSView")).toEqual([]);
+      expect(await check("_OBJC_CLASS_$_NSString", "_OBJC_METACLASS_$_NSBundle")).toEqual([]);
       // The second one is new in macOS 14.
-      expect(await check("_OBJC_CLASS_$_NoSuchClass", "_OBJC_CLASS_$_NSMenuItemBadge")).toEqual([
-        "no header of the check declares _OBJC_CLASS_$_NoSuchClass from AppKit",
-        expect.stringMatching(/NSMenuItemBadge.* from AppKit: .*macOS 14\.0 or newer/),
+      expect(await check("_OBJC_CLASS_$_NoSuchClass", "_OBJC_CLASS_$_NSTermOfAddress")).toEqual([
+        "no header of the check declares _OBJC_CLASS_$_NoSuchClass from Foundation",
+        expect.stringMatching(/NSTermOfAddress.* from Foundation: .*macOS 14\.0 or newer/),
       ]);
     });
 
