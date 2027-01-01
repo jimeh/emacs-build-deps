@@ -1,147 +1,132 @@
+<div align="center">
+
 # emacs-build-deps
 
-This repository builds the libraries that a self-contained Emacs for macOS needs,
-and publishes them as archives that work in any directory. Everything is built from
-the original source, without Homebrew or Nix.
+**Relocatable macOS libraries for self-contained Emacs builds.**
 
-| Package                                                               | Version            | Platforms                           |
-| --------------------------------------------------------------------- | ------------------ | ----------------------------------- |
-| [dbus](https://www.freedesktop.org/wiki/Software/dbus/), only libdbus | 1.16.6             | macOS 12 or newer, arm64 and x86_64 |
-| [giflib](https://giflib.sourceforge.net)                              | 6.1.3              | macOS 12 or newer, arm64 and x86_64 |
-| [gmp](https://gmplib.org)                                             | 6.3.0              | macOS 12 or newer, arm64 and x86_64 |
-| [gnutls](https://www.gnutls.org)                                      | 3.8.14             | macOS 12 or newer, arm64 and x86_64 |
-| [lcms2](https://www.littlecms.com)                                    | 2.20               | macOS 12 or newer, arm64 and x86_64 |
-| [lerc](https://github.com/Esri/lerc)                                  | 4.3.1              | macOS 12 or newer, arm64 and x86_64 |
-| [libdeflate](https://github.com/ebiggers/libdeflate)                  | 1.27               | macOS 12 or newer, arm64 and x86_64 |
-| [libgccjit](https://gcc.gnu.org/onlinedocs/jit/)                      | 16.2.0             | macOS 12 or newer, arm64 and x86_64 |
-| [libidn2](https://www.gnu.org/software/libidn/)                       | 2.3.8              | macOS 12 or newer, arm64 and x86_64 |
-| [libjpeg-turbo](https://libjpeg-turbo.org)                            | 3.2.2              | macOS 12 or newer, arm64 and x86_64 |
-| [libpng](http://www.libpng.org/pub/png/libpng.html)                   | 1.6.59             | macOS 12 or newer, arm64 and x86_64 |
-| [libtasn1](https://www.gnu.org/software/libtasn1/)                    | 4.21.0             | macOS 12 or newer, arm64 and x86_64 |
-| [libtiff](https://libtiff.gitlab.io/libtiff/)                         | 4.7.2              | macOS 12 or newer, arm64 and x86_64 |
-| [libunistring](https://www.gnu.org/software/libunistring/)            | 1.5                | macOS 12 or newer, arm64 and x86_64 |
-| [libwebp](https://developers.google.com/speed/webp)                   | 1.6.0              | macOS 12 or newer, arm64 and x86_64 |
-| [libxml2](https://gitlab.gnome.org/GNOME/libxml2)                     | 2.15.4             | macOS 12 or newer, arm64 and x86_64 |
-| [mpc](https://www.multiprecision.org/mpc/)                            | 1.4.1              | macOS 12 or newer, arm64 and x86_64 |
-| [mpfr](https://www.mpfr.org)                                          | 4.2.2              | macOS 12 or newer, arm64 and x86_64 |
-| [nettle](https://www.lysator.liu.se/~nisse/nettle/)                   | 4.0                | macOS 12 or newer, arm64 and x86_64 |
-| [p11-kit](https://p11-glue.github.io/p11-glue/p11-kit.html)           | 0.26.6             | macOS 12 or newer, arm64 and x86_64 |
-| [sqlite](https://www.sqlite.org)                                      | 3.55.0             | macOS 12 or newer, arm64 and x86_64 |
-| [tree-sitter](https://tree-sitter.github.io/tree-sitter/)             | 0.25.10 and 0.27.3 | macOS 12 or newer, arm64 and x86_64 |
-| [xz](https://tukaani.org/xz/), only liblzma                           | 5.8.5              | macOS 12 or newer, arm64 and x86_64 |
-| [zlib](https://zlib.net)                                              | 1.4                | macOS 12 or newer, arm64 and x86_64 |
-| [zstd](https://facebook.github.io/zstd/)                              | 1.6.0              | macOS 12 or newer, arm64 and x86_64 |
+[![CI](https://img.shields.io/github/actions/workflow/status/jimeh/emacs-build-deps/ci.yml?branch=main&logo=github&label=CI)](https://github.com/jimeh/emacs-build-deps/actions/workflows/ci.yml?query=branch%3Amain)
+[![macOS 12 or newer](https://img.shields.io/badge/macOS-12%2B-007d9c?logo=apple)](#packages)
+[![Architectures: arm64 and x86_64](https://img.shields.io/badge/arch-arm64_%7C_x86__64-007d9c)](#packages)
+[![License of the recipes](https://img.shields.io/github/license/jimeh/emacs-build-deps?label=Recipes)](#license)
 
-The [releases](https://github.com/jimeh/emacs-build-deps/releases) show which of these are
-published.
+</div>
 
-## Use the archives
+An Emacs application that works on every Mac has to carry its libraries inside. This
+repository builds these libraries from their original source, and publishes them as archives:
 
-Each package version has its own release, with a tag such as `zlib-1.4-r1`. The last
-number is the revision of our recipe. A release never changes after it is published.
-It has these files:
+- They work in any directory, so you can copy them into an application.
+- They run on macOS 12 or newer, on Apple silicon and Intel.
+- They load nothing from Homebrew, Nix, or MacPorts, and need none of them.
+- Each archive has shared libraries, headers, and licenses, and `.pc` files for `pkg-config` if
+  the library has them. There are no programs and no static libraries to link with.
 
-- one archive for each platform, such as `zlib-1.4-r1-macos-arm64.tar.xz`
-- the source archive that the package was built from, and our patches if there are
-  any
-- `manifest.json`, which describes the archives, and what they were built with
-- `SHA256SUMS`, with the checksums of all other files
+[build-emacs-for-macos](https://github.com/jimeh/build-emacs-for-macos) builds Emacs with them.
+Nothing in the archives is specific to Emacs, so other applications can use them too.
 
-Unpack the archives into one directory. Bun and the other tools of this repository are
-not needed:
+## Packages
 
-```bash
-shasum -a 256 --check --ignore-missing SHA256SUMS
-tar -xf zlib-1.4-r1-macos-arm64.tar.xz -C /path/to/prefix
-tar -xf libpng-1.6.59-r2-macos-arm64.tar.xz -C /path/to/prefix
+These are the libraries that Emacs itself uses. All of them support macOS 12 or newer, on arm64
+and x86_64.
 
-export PKG_CONFIG_PATH=/path/to/prefix/lib/pkgconfig
-cc -o program program.c $(pkg-config --cflags --libs libpng) \
-  -Wl,-rpath,/path/to/prefix/lib
-```
+| Package                                                   | Version            | What Emacs uses it for  | Also unpack                                                 |
+| --------------------------------------------------------- | ------------------ | ----------------------- | ----------------------------------------------------------- |
+| [libgccjit](https://gcc.gnu.org/onlinedocs/jit/)          | 16.2.0             | Native compilation      | gmp, mpc, mpfr, zlib                                        |
+| [tree-sitter](https://tree-sitter.github.io/tree-sitter/) | 0.25.10 and 0.27.3 | Tree-sitter modes       |                                                             |
+| [gnutls](https://www.gnutls.org)                          | 3.8.14             | TLS connections         | gmp, libidn2, libtasn1, libunistring, nettle, p11-kit, zlib |
+| [dbus](https://www.freedesktop.org/wiki/Software/dbus/)   | 1.16.6             | D-Bus. Only libdbus     |                                                             |
+| [sqlite](https://www.sqlite.org)                          | 3.55.0             | SQLite, with extensions |                                                             |
+| [libxml2](https://gitlab.gnome.org/GNOME/libxml2)         | 2.15.4             | HTML and XML            |                                                             |
+| [zlib](https://zlib.net)                                  | 1.4                | Decompression           |                                                             |
+| [gmp](https://gmplib.org)                                 | 6.3.0              | Large integers          |                                                             |
+| [lcms2](https://www.littlecms.com)                        | 2.20               | Color calculations      |                                                             |
+| [libwebp](https://developers.google.com/speed/webp)       | 1.6.0              | WebP images             |                                                             |
+| [libpng](http://www.libpng.org/pub/png/libpng.html)       | 1.6.59             | PNG images \*           | zlib                                                        |
+| [libjpeg-turbo](https://libjpeg-turbo.org)                | 3.2.2              | JPEG images \*          |                                                             |
+| [giflib](https://giflib.sourceforge.net)                  | 6.1.3              | GIF images \*           |                                                             |
+| [libtiff](https://libtiff.gitlab.io/libtiff/)             | 4.7.2              | TIFF images \*          | lerc, libdeflate, libjpeg-turbo, libwebp, xz, zlib, zstd    |
 
-A package needs the packages in the `dependencies` of its manifest.
-[docs/design.md](docs/design.md#use-a-package) has the details, and the rules for
-combining releases.
+\* By default, Emacs decodes these images with macOS instead.
+[Image libraries](docs/packages.md#image-libraries) has the option that changes this.
 
-### Tree-sitter
+The other packages are here only because one of these needs them.
+[docs/packages.md](docs/packages.md) lists them, and has the details of each package, such as what
+is left out. An Emacs feature whose library is in neither list needs that library from somewhere
+else.
 
-Emacs 29 and 30 use a function that Tree-sitter 0.26 removed, so there are two versions. Emacs 31
-and later also accept 0.25, but 0.27 is the newer one. Use only one of them in a prefix, because
-their files have the same names.
+## Quick start
 
-| Emacs        | Package            |
-| ------------ | ------------------ |
-| 29 and 30    | tree-sitter 0.25.x |
-| 31 and later | tree-sitter 0.27.x |
+Every version of a package has its own
+[release](https://github.com/jimeh/emacs-build-deps/releases), with a tag such as `zlib-1.4-r1`.
+The last number is the revision of our recipe. Take the highest one for the version.
 
-### Build Emacs with the archives
-
-The `configure` script of Emacs finds some packages with `pkg-config`, but not libgccjit, GMP, zlib,
-JPEG, TIFF, GIF, and SQLite. For these, it also needs the prefix in `CPPFLAGS` and `LDFLAGS`:
+This downloads packages for your Mac, compares them with their checksums, and unpacks them into
+one directory. List the tag of every package that you need, with the ones that those need:
 
 ```bash
-./configure PKG_CONFIG_PATH=/path/to/prefix/lib/pkgconfig \
-  CPPFLAGS=-I/path/to/prefix/include \
-  LDFLAGS="-L/path/to/prefix/lib -Wl,-rpath,/path/to/prefix/lib"
+releases=https://github.com/jimeh/emacs-build-deps/releases/download
+prefix="$PWD/prefix"
+mkdir -p "$prefix"
+
+for tag in zlib-1.4-r1 libpng-1.6.59-r2; do
+  archive="$tag-macos-$(uname -m).tar.xz"
+  curl -fsSLO "$releases/$tag/$archive"
+  curl -fsSL "$releases/$tag/SHA256SUMS" | shasum -a 256 --check --ignore-missing &&
+    tar -xf "$archive" -C "$prefix"
+done
 ```
 
-Without them it does not find most of these, and it can take the zlib and the SQLite of the macOS
-SDK. That SQLite cannot load extensions.
-[docs/design.md](docs/design.md#image-and-data-libraries) lists the features that the packages do
-not have.
-
-### GnuTLS and D-Bus
-
-GnuTLS needs the packages gmp, libidn2, libtasn1, libunistring, nettle, p11-kit, and zlib. `pkg-config`
-also reads the `.pc` files of most of them, so unpack all of them before you compile.
-
-`gnutls_certificate_set_x509_system_trust` trusts the certificates in `/etc/ssl/cert.pem`, which is a
-part of macOS. It does not read the keychain, so it does not know a certificate that you or your company
-added there. In Emacs, add a file with such a certificate to `gnutls-trustfiles`.
-
-libdbus connects to a bus, but the package has no bus. The one of Homebrew works. Emacs only uses the
-session bus if `DBUS_SESSION_BUS_ADDRESS` is set. This value finds the bus that `brew services start dbus`
-starts:
+Then compile a program with them. You need a compiler and `pkg-config`, and nothing of this
+repository:
 
 ```bash
-export DBUS_SESSION_BUS_ADDRESS=launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
+cc -o program program.c $(pkg-config --cflags --libs libpng) -Wl,-rpath,"$prefix/lib"
 ```
 
-An Emacs that starts from the Finder or the Dock does not see the variables of a shell. For that one, run
-this before it starts, once after each login:
+To build Emacs, give its `configure` script the same directory:
 
 ```bash
-launchctl setenv DBUS_SESSION_BUS_ADDRESS launchd:env=DBUS_LAUNCHD_SESSION_BUS_SOCKET
+./configure PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" \
+  CPPFLAGS="-I$prefix/include" \
+  LDFLAGS="-L$prefix/lib -Wl,-rpath,$prefix/lib"
 ```
 
-[docs/design.md](docs/design.md#tls-and-d-bus-libraries) has the details.
+[docs/usage.md](docs/usage.md) explains what to look out for when you
+[build Emacs](docs/usage.md#build-emacs), and how to
+[put the libraries into an application](docs/usage.md#put-the-libraries-into-an-application).
 
-### libgccjit
+## Why you can trust the archives
 
-libgccjit is the part of GCC that compiles code for a running program. Emacs uses it for
-native compilation. It needs the packages gmp, mpc, mpfr, and zlib, and it has no `.pc` file:
+- **Built from source.** The recipe of each package pins the checksum of the original source
+  archive. The release has a copy of that archive, and of our patches if there are any.
+- **Built in isolation.** A build cannot read Homebrew, Nix, or MacPorts, and it cannot contact
+  other computers. [Checks at the end](docs/design.md#checks-before-a-package-is-accepted) reject a
+  library that loads something undeclared, or that needs a newer macOS than it says.
+- **Published from public code.** GitHub Actions builds and publishes every release from `main`.
+  Each archive has an attestation, which proves that it came from this repository:
 
-```bash
-cc -o program program.c -I/path/to/prefix/include -L/path/to/prefix/lib -lgccjit \
-  -Wl,-rpath,/path/to/prefix/lib
-```
+  ```bash
+  gh attestation verify zlib-1.4-r1-macos-arm64.tar.xz --repo jimeh/emacs-build-deps
+  ```
 
-The directory `lib/gccjit` has static libraries for compiled code. libgccjit looks for
-`gccjit` beside `libgccjit.0.dylib`, so keep them together. It can also be a link to the
-directory, which is the best way [in an application](docs/design.md#in-an-application).
-Then the library works in any directory, without GCC and without `LIBRARY_PATH`.
+- **Never changed.** The releases are immutable, so nobody can replace their files, including us. You
+  can pin a tag and a checksum.
+- **Described.** `manifest.json` in each release has the compiler, its flags, the dependencies, and
+  the symbols of each library.
 
-Every computer that compiles code with it needs the developer tools of Apple: Xcode, or the
-Command Line Tools, which `xcode-select --install` installs. libgccjit uses these parts:
+There are limits. CI runs the archives on macOS 15 and 27, but macOS 12 to 14 only have static
+checks. Two builds of the same source do not give the same bytes, so you cannot reproduce an
+archive exactly. [What is not tested](docs/design.md#what-is-not-tested) has the full list.
 
-- `as` and `ld`, which it finds through `PATH`. The ones in `/usr/bin` run those of the
-  tools that `xcode-select` or `DEVELOPER_DIR` chose.
-- the SDK of macOS. It asks `/usr/bin/xcrun` for the path, unless `SDKROOT` has it.
+## Documentation
 
-Code that is already compiled needs none of this. By default it only runs on the major
-version of macOS that compiled it, or a newer one. Set `MACOSX_DEPLOYMENT_TARGET` for an
-older one. [docs/design.md](docs/design.md#libgccjit) has more, such as its limits.
+| Document                          | For                                                                  |
+| --------------------------------- | -------------------------------------------------------------------- |
+| [Use the archives](docs/usage.md) | Verify them, build with them, and put them into an application       |
+| [Packages](docs/packages.md)      | The features, requirements, and limits of each package               |
+| [Design](docs/design.md)          | How builds work, what is checked, and how to check a set of releases |
+| [Packaging](docs/packaging.md)    | Add or update a package                                              |
+| [Releases](docs/releasing.md)     | Publish packages, and repair a failed release                        |
 
 ## Development
 
@@ -149,23 +134,20 @@ You need a Mac with Xcode, and [Mise](https://mise.jdx.dev).
 
 ```bash
 mise run setup       # install the tools and the Git hooks
-mise run check       # run the linters and the unit tests
+mise run check       # run the linters, format checks, type checks, and unit tests
 mise run build       # build all packages for this Mac
 mise run build zlib  # build one package, and what it depends on
 mise run test        # use the archives of the last build
 ```
 
-The test needs the archives of all packages, so run `mise run build` without names directly
-before it.
+A build downloads the packages that are published, and builds only the others. It asks GitHub
+which ones are published. Set `GH_TOKEN` if GitHub rejects this because of its rate limit.
+`BUILD_JOBS` limits how many processors a build uses.
 
-A build asks GitHub which packages are published. Set `GH_TOKEN` if GitHub rejects this
-because of its rate limit. `BUILD_JOBS` limits the processors.
-
-- [docs/design.md](docs/design.md) explains how this works, and how to add a package.
-- [docs/releasing.md](docs/releasing.md) explains how to publish.
+The test needs the archives of all packages, so run `mise run build` without names directly before
+it.
 
 ## License
 
-The recipes and the code of this repository have the [MIT license](LICENSE). Each package
-keeps the license of its own project. Its archive has the text in
-`share/licenses/<name>/`.
+The recipes and the code of this repository have the [MIT license](LICENSE). Each package keeps
+the license of its own project, and its archive has the text in `share/licenses/<name>/`.

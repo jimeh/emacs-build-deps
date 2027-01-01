@@ -1,8 +1,9 @@
 # Guide for agents
 
 This repository builds relocatable libraries for self-contained Emacs builds. The
-[README](README.md) explains it to users, and [docs/design.md](docs/design.md)
-explains why it works the way it does.
+[README](README.md) explains it to users, [docs/design.md](docs/design.md) explains why it
+works the way it does, and [docs/packaging.md](docs/packaging.md) explains how to add or
+update a package.
 
 | Path               | Content                                                               |
 | ------------------ | --------------------------------------------------------------------- |
@@ -16,7 +17,7 @@ explains why it works the way it does.
 | `src/assemble.ts`  | Merges the platforms into complete releases                           |
 | `src/publish.ts`   | Publishes them                                                        |
 | `test/`            | Unit tests. `test/consumer` uses the archives without this repository |
-| `docs/`            | [Design](docs/design.md), [releases](docs/releasing.md)               |
+| `docs/`            | Listed in the [README](README.md#documentation)                       |
 
 ## Tasks
 
@@ -26,8 +27,8 @@ explains why it works the way it does.
   it before you finish.
 - `mise run format` formats all files.
 - `mise run build` and `mise run test` make and test the archives for this Mac. Run them
-  after a change in `recipes/` or `src/build/`. A second build must report `reused` for
-  every package.
+  after a change in `recipes/` or `src/build/`. A second build must report `reused` or
+  `published` for every package.
 - `mise tasks` lists the others.
 
 ## Rules
