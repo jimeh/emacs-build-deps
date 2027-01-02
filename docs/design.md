@@ -66,8 +66,9 @@ it is lower than the number of slots, there are only as many slots. A slot gets 
 are empty. In CI, `BUILD_JOBS` is higher than the number of processors, because most tests leave
 processors idle. The build lowers its own priority, so that you can still use the Mac.
 
-The upstream tests run with as many processes as the compiler. Twice as many did not make the tests of
-glib and GnuTLS clearly faster on the runners of CI, and some of these tests are sensitive to load.
+The upstream tests of packages that use Make or Meson run with as many processes as the compiler. Twice
+as many did not make the tests of glib and GnuTLS clearly faster on the runners of CI, and some of these
+tests are sensitive to load. Packages that use CMake run one test at a time.
 
 After a failure, nothing new starts. The builds that already run can finish, and enter the store if they
 pass all checks. Then the run fails, and names every package that failed.

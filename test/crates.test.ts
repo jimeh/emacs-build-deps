@@ -10,6 +10,7 @@ import {
   lockedCrates,
   readNotice,
 } from "../src/build/crates.ts";
+import { sha256 } from "../src/files.ts";
 import { capture } from "../src/build/run.ts";
 import { makeRecipe, temporaryDirectory, writeFiles } from "./helpers.ts";
 
@@ -47,8 +48,9 @@ test.each([
 
 test("a failed download of a crate ends the others before the build fails", async () => {
   const root = await temporaryDirectory();
+  const content = new TextEncoder().encode("crate");
   const crates = Array.from({ length: 20 }, (_, i) =>
-    locked(`crate${i}`, { version: "1.0.0", source: registry, checksum }),
+    locked(`crate${i}`, { version: "1.0.0", source: registry, checksum: sha256(content) }),
   );
   await writeFiles(root, { "a-1.0/Cargo.lock": crates.join("\n").replaceAll("version = 4\n", "") });
   const sourceFile = join(root, "a.tar");
@@ -63,10 +65,10 @@ test("a failed download of a crate ends the others before the build fails", asyn
     running++;
     if (started === 8) allStarted.resolve();
     await allStarted.promise;
-    // The others end only after the first one has failed.
+    // The others succeed, but only after the first one has failed.
     if (!isFirst) await new Promise((resolve) => setImmediate(resolve));
     running--;
-    return new Response("", { status: isFirst ? 503 : 404 });
+    return isFirst ? new Response("", { status: 503 }) : new Response(content);
   };
   const { preconnect } = globalThis.fetch;
   const fetching = spyOn(globalThis, "fetch").mockImplementation(
