@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { chmod, cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { sha256 } from "../src/files.ts";
 import { formatManifest, type Manifest } from "../src/manifest.ts";
@@ -7,7 +7,7 @@ import { recipesOf } from "../src/graph.ts";
 import { type Recipe, recipeDigests, releaseTag } from "../src/recipe.ts";
 import { checksumFile } from "../src/release.ts";
 import { type Builder, type Package, resolve } from "../src/resolve.ts";
-import { addEntry, buildCodeFiles } from "../src/store.ts";
+import { addEntry, buildCodeFiles, pruneStore } from "../src/store.ts";
 import {
   archiveText,
   FakeGitHub,
@@ -210,9 +210,24 @@ test("the first of two builds with the same key stays", async () => {
     ["first", "second"].map((text) => finishBuild(makeRecipe("a"), join(root, text), text, key)),
   );
   await mkdir(join(root, "store"));
-  const stored = await addEntry(first!, entry, key, platform);
-  expect(await addEntry(second!, entry, key, platform)).toEqual(stored);
+  const stored = await addEntry(first!, entry, key, platform, root);
+  expect(await addEntry(second!, entry, key, platform, root)).toEqual(stored);
   expect(stored.platforms[platform]!.archive.sha256).toBe(sha256("first"));
+});
+
+test("an entry leaves the store as a whole before it is deleted", async () => {
+  const [store, trash] = [join(root, "store"), join(root, "trash")];
+  await writeFiles(root, { "store/a-key/locked/file": "", "trash/other": "" });
+  // The file in it cannot be deleted, so the deletion stops in the middle.
+  await chmod(join(store, "a-key/locked"), 0o500);
+  try {
+    await expect(pruneStore(store, new Set(), trash)).rejects.toThrow();
+    expect(await readdir(store)).toEqual([]);
+  } finally {
+    for await (const file of new Bun.Glob("**/locked").scan({ cwd: root, onlyFiles: false })) {
+      await chmod(join(root, file), 0o700);
+    }
+  }
 });
 
 test("a published package is used and never built", async () => {

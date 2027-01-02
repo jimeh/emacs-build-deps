@@ -50,8 +50,12 @@ Entries in an archive are sorted, and have a fixed owner and time, but this only
 differences small.
 
 CI keeps the store of each platform in one cache entry. It saves the finished builds even
-if a later package fails, so that the next run does not build them again. A pull request
-can read the cache of `main`, but `main` can never read the cache of a pull request.
+if a later package fails, or if a new push cancels the run, so that the next run does not build
+them again. An entry appears in the store, and disappears from it, with a single `rename`. So the
+store has only complete entries, whenever a run is stopped. After a cancellation, CI first ends the
+program that writes to the store, and saves the store before it does anything else, because GitHub
+gives it only 5 minutes. If that program does not end, CI saves nothing. A pull request can read the
+cache of `main`, but `main` can never read the cache of a pull request.
 
 ## Check a set of releases
 

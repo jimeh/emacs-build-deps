@@ -6,7 +6,9 @@ import { type BuildEnvironment, type Manifest, parseManifest, releaseFiles } fro
 import { digestFiles, type Platform, type RecipeDigests } from "./recipe.ts";
 
 // The store has a directory <name>-<key> for each build, with the archive, the
-// source archive, and a manifest that has only the platform of the build.
+// source archive, and a manifest that has only the platform of the build. Entries appear
+// and disappear with one rename, so the store is complete whenever a run is stopped. The
+// directory `trash` is on the same disk, and gets what is deleted.
 
 /**
  * The files of the code that can change the result of a build: the entry point,
@@ -49,6 +51,7 @@ export async function readEntry(
   entry: string,
   key: string,
   platform: Platform,
+  trash: string,
 ): Promise<Manifest | undefined> {
   if (!existsSync(entry)) return undefined;
   try {
@@ -70,7 +73,7 @@ export async function readEntry(
       `the stored build ${basename(entry)} is damaged:`,
       error instanceof Error ? error.message : error,
     );
-    await rm(entry, { recursive: true });
+    await removeEntry(entry, trash);
     return undefined;
   }
 }
@@ -84,24 +87,35 @@ export async function addEntry(
   entry: string,
   key: string,
   platform: Platform,
+  trash: string,
 ): Promise<Manifest> {
   try {
     await rename(finished, entry);
   } catch (error) {
     const code = error instanceof Error && "code" in error && error.code;
     if (code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
-    const existing = await readEntry(entry, key, platform);
+    const existing = await readEntry(entry, key, platform, trash);
     if (existing) return existing;
     await rename(finished, entry);
   }
-  const manifest = await readEntry(entry, key, platform);
+  const manifest = await readEntry(entry, key, platform, trash);
   if (!manifest) throw new Error(`the build of ${basename(entry)} is damaged`);
   return manifest;
 }
 
 /** Deletes all entries except these. */
-export async function pruneStore(store: string, keep: ReadonlySet<string>): Promise<void> {
+export async function pruneStore(
+  store: string,
+  keep: ReadonlySet<string>,
+  trash: string,
+): Promise<void> {
   for (const name of await readdir(store)) {
-    if (!keep.has(name)) await rm(join(store, name), { recursive: true });
+    if (!keep.has(name)) await removeEntry(join(store, name), trash);
   }
+}
+
+async function removeEntry(entry: string, trash: string): Promise<void> {
+  const removed = join(trash, `${basename(entry)}-${crypto.randomUUID()}`);
+  await rename(entry, removed);
+  await rm(removed, { recursive: true });
 }

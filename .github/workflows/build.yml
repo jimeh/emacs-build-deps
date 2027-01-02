@@ -43,26 +43,43 @@ jobs:
           path: .build/store
           key: store-${{ matrix.platform }}-
           restore-keys: store-${{ matrix.platform }}-
+      # If the action cannot unpack a cache, it only warns, and leaves a part of it.
+      - if: steps.store.outputs.cache-matched-key == ''
+        run: rm -rf .build/store
       # Shorter than the job, so that there is time to save the cache.
-      - env:
+      - id: build
+        env:
           GH_TOKEN: ${{ github.token }}
         timeout-minutes: 90
         run: mise run build --prune
-      # If a package fails, the next run still reuses the ones before it.
+      # If a package fails, or the run is cancelled, the next run still reuses the
+      # packages that are finished. After a cancellation, GitHub stops the job after 5
+      # minutes. A store that was not restored completely is never saved, because the
+      # build did not start then.
       - id: finished
-        if: ${{ !cancelled() }}
+        if: always() && steps.build.outcome != 'skipped'
+        timeout-minutes: 1
         run: |
           set -o pipefail
+          # The build still runs after a cancellation or a timeout. Only src/cli.ts writes
+          # to the store, which must not change from here on, and Mise may not have started
+          # it yet. Only the status 1 means that neither is there. Until then, this waits. At
+          # its time limit the step fails, and nothing is saved.
+          until pkill -KILL -f 'mise run build|src/cli.ts build'; [[ $? == 1 ]]; do
+            sleep 1
+          done
           mkdir -p .build/store
           names="$(find .build/store -mindepth 1 -maxdepth 1 | LC_ALL=C sort)"
           if [[ -n "$names" ]]; then
             echo "key=$(shasum -a 256 <<<"$names" | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
           fi
       - if: >-
-          !cancelled() &&
+          always() &&
           steps.finished.outputs.key != '' &&
           !startsWith(steps.store.outputs.cache-matched-key,
           format('store-{0}-{1}-', matrix.platform, steps.finished.outputs.key))
+        timeout-minutes: 3
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/store

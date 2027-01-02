@@ -125,7 +125,7 @@ export async function resolve(options: {
     });
     const directory = join(store, `${recipe.name}-${key}`);
     let state: Package["state"] = "reused";
-    let manifest = await readEntry(directory, key, platform);
+    let manifest = await readEntry(directory, key, platform, workParent);
     if (!manifest) {
       state = "built";
       const work = await realpath(await mkdtemp(join(workParent, `${recipe.name}-`)));
@@ -140,7 +140,7 @@ export async function resolve(options: {
         inputs,
         work,
       });
-      manifest = await addEntry(finished, directory, key, platform);
+      manifest = await addEntry(finished, directory, key, platform, workParent);
       await rm(work, { recursive: true });
     }
     packages.set(tag, { recipe, state, manifest, directory });

@@ -65,7 +65,7 @@ async function runBuild(names: readonly string[], prune: boolean): Promise<void>
     const entries = packages
       .filter(({ state }) => state !== "published")
       .map(({ directory }) => basename(directory));
-    await pruneStore(join(cache, "store"), new Set(entries));
+    await pruneStore(join(cache, "store"), new Set(entries), join(cache, "work"));
   }
   for (const { manifest, state } of packages) {
     console.log(`${manifest.tag} ${platform}: ${state}`);
