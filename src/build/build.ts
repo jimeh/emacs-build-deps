@@ -1,4 +1,4 @@
-import { appendFile, copyFile, mkdir, stat } from "node:fs/promises";
+import { copyFile, mkdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { sha256File } from "../files.ts";
 import {
@@ -47,20 +47,19 @@ export async function createBuilder(options: {
   /** The directory for downloaded sources and tools. */
   sources: string;
   commit: string;
-  /** How many processors one build uses. */
   jobs: number;
 }): Promise<Builder> {
   const toolchain = await findToolchain();
   return {
     environment: (recipe) => describeToolchain(toolchain, recipe, hostPlatform()),
     async build(request) {
-      const { recipe, log } = request;
-      const sourceFile = await fetchSource(recipe.source, options.sources, log);
+      const { source } = request.recipe;
+      const sourceFile = await fetchSource(source, options.sources);
       const tools: BuildTool[] = [];
-      for (const tool of Object.values(downloadedTools(recipe, request.platform))) {
-        tools.push({ ...tool, file: await fetchSource(tool, options.sources, log) });
+      for (const tool of Object.values(downloadedTools(request.recipe, request.platform))) {
+        tools.push({ ...tool, file: await fetchSource(tool, options.sources) });
       }
-      const crates = await fetchCrates(recipe, sourceFile, options.sources, log);
+      const crates = await fetchCrates(request.recipe, sourceFile, options.sources);
       return build({ ...options, ...request, toolchain, sourceFile, tools, crates });
     },
   };
@@ -88,11 +87,10 @@ async function build(options: Build): Promise<string> {
 }
 
 async function buildPackage(options: Build, temporaryDirectory: string): Promise<string> {
-  const { recipe, platform, deploymentTarget, toolchain, work, log } = options;
+  const { recipe, platform, deploymentTarget, toolchain, work } = options;
   const tag = releaseTag(recipe);
   const arch = platform.replace(/^macos-/, "");
-  const note = (line: string) => appendFile(log, `${line}\n`);
-  await note(`building ${tag} for ${platform} in ${work}`);
+  console.log(`building ${tag} for ${platform} in ${work}`);
 
   const prefix = join(work, "prefix");
   const root = join(work, "root");
@@ -115,12 +113,10 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
     cwd = work,
     flags: Readonly<Record<string, string>> = {},
   ) => {
-    const time = new Date().toTimeString().slice(0, 8);
-    await note(`[${time}] $ ${argv.join(" ")}`);
+    console.log(`$ ${argv.join(" ")}`);
     await run([...isolation, ...argv], {
       cwd,
       env: { ...environment, ...flags },
-      log,
     });
   };
 
@@ -135,9 +131,6 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
       CC: toolchain.cc,
       CXX: toolchain.cxx,
       MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
-      // Meson starts Cargo, and Cargo the tests, without a limit.
-      CARGO_BUILD_JOBS: `${options.jobs}`,
-      RUST_TEST_THREADS: `${options.jobs}`,
       PATH: [...toolDirectories, toolchain.env.PATH].join(":"),
       // Also those of indirect dependencies, because .pc files name each other.
       PKG_CONFIG_LIBDIR: libraries.map((directory) => `${directory}/pkgconfig`).join(":"),
@@ -157,8 +150,7 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
     }),
   );
 
-  const omitted = await collectFiles(recipe, source, prefix, root);
-  if (omitted.length > 0) await note(`not shipped: ${omitted.join(" ")}`);
+  await collectFiles(recipe, source, prefix, root);
   await relocatePkgConfig(recipe, root, prefix);
   for (const { file } of recipe.libraries) {
     await relocate(join(root, "lib", file), prefix, runIsolated);
@@ -194,7 +186,7 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
   }
 
   const archive = `${tag}-${platform}.tar.xz`;
-  await createArchive(root, join(finished, archive), work, environment, log);
+  await createArchive(root, join(finished, archive), work, environment);
   const sourceName = basename(options.sourceFile);
   await copyFile(options.sourceFile, join(finished, sourceName));
   const manifest: Manifest = {
@@ -344,7 +336,6 @@ async function createArchive(
   archive: string,
   work: string,
   env: Readonly<Record<string, string>>,
-  log: string,
 ): Promise<void> {
   const list = join(work, "files.txt");
   await Bun.write(list, (await setTimes(root)).join("\n"));
@@ -371,7 +362,7 @@ async function createArchive(
       "--gname",
       "",
     ],
-    { env, log },
+    { env },
   );
 }
 

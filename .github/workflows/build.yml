@@ -50,10 +50,8 @@ jobs:
       - id: build
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_PACKAGES: "2"
         timeout-minutes: 90
-        # Most tests leave processors idle, so each package may use all of them.
-        run: BUILD_JOBS="$((BUILD_PACKAGES * $(sysctl -n hw.ncpu)))" mise run build --prune
+        run: mise run build --prune
       # If a package fails, or the run is cancelled, the next run still reuses the
       # packages that are finished. After a cancellation, GitHub stops the job after 5
       # minutes. A store that was not restored completely is never saved, because the
@@ -88,14 +86,6 @@ jobs:
           # A saved cache never changes, and the newest one is restored. So a store
           # that an earlier run already saved needs a new key to be the newest again.
           key: store-${{ matrix.platform }}-${{ steps.finished.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Only a build that never ended still has a log. This shows where it was.
-      - if: always() && steps.build.outcome != 'skipped'
-        run: |
-          for log in .build/work/*/build.log; do
-            [[ -f "$log" ]] || continue
-            echo "The end of $log:"
-            tail -n 100 "$log"
-          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.platform }}

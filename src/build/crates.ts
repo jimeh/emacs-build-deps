@@ -48,25 +48,17 @@ export async function fetchCrates(
   { cargoLock, source }: Recipe,
   sourceFile: string,
   cache: string,
-  log: string,
 ): Promise<Crate[]> {
   if (cargoLock === undefined) return [];
   const file = `${source.directory}/${cargoLock}`;
   const pending = lockedCrates(await capture(["/usr/bin/tar", "-xOf", sourceFile, file]));
   const crates: Crate[] = [];
-  const errors: unknown[] = [];
   const download = async () => {
-    for (let crate = pending.pop(); crate && errors.length === 0; crate = pending.pop()) {
-      try {
-        crates.push({ ...crate, file: await fetchSource(crate, cache, log) });
-      } catch (error) {
-        errors.push(error);
-      }
+    for (let crate = pending.pop(); crate; crate = pending.pop()) {
+      crates.push({ ...crate, file: await fetchSource(crate, cache) });
     }
   };
-  // Waits for all, also after an error, because nothing may write to the log later.
   await Promise.all(Array.from({ length: 8 }, download));
-  if (errors.length > 0) throw errors[0];
   return crates;
 }
 
