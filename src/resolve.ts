@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitHub } from "./github.ts";
 import { buildInputs, inOrder } from "./graph.ts";
@@ -86,24 +87,23 @@ export async function resolve(options: ResolveOptions): Promise<Package[]> {
   const running = new Set<Promise<void>>();
   // By tag, because a package can have several versions.
   const packages = new Map<string, Package>();
-  const failures: string[] = [];
+  // The error of each failed package, by tag.
+  const failures = new Map<string, unknown>();
 
   const prepare = async (recipe: Recipe, inputs: readonly Package[]): Promise<void> => {
     const tag = releaseTag(recipe);
     try {
-      const mayBuild = () => failures.length === 0;
-      const found = await findOrBuild(options, recipe, inputs, code, mayBuild);
+      const found = await findOrBuild(options, recipe, inputs, code, failures);
       if (found) packages.set(tag, found);
     } catch (error) {
-      const failure = `${tag} failed: ${error instanceof Error ? error.message : String(error)}`;
-      failures.push(failure);
-      options.report(failure);
+      failures.set(tag, error);
+      options.report(`${tag} failed: ${messageOf(error)}`);
     }
   };
 
   for (;;) {
     for (const recipe of waiting) {
-      if (failures.length > 0 || running.size >= options.builds) break;
+      if (failures.size > 0 || running.size >= options.builds) break;
       const inputs = buildInputs(registry, recipe).map((input) => packages.get(releaseTag(input)));
       if (!inputs.every((input) => input !== undefined)) continue;
       waiting.delete(recipe);
@@ -113,18 +113,22 @@ export async function resolve(options: ResolveOptions): Promise<Package[]> {
     if (running.size === 0) break;
     await Promise.race(running);
   }
-  if (failures.length > 0) throw new Error(failures.join("\n"));
+  if (failures.size > 0) {
+    const lines = [...failures].map(([tag, error]) => `${tag} failed: ${messageOf(error)}`);
+    throw new Error(lines.join("\n"));
+  }
   return order.map((recipe) => packages.get(releaseTag(recipe))!);
 }
 
-/** Returns nothing if the package needs a build that may no longer start. */
+/** Returns nothing if the package needs a build, but another package has failed. */
 async function findOrBuild(
   options: ResolveOptions,
   recipe: Recipe,
   inputs: readonly Package[],
   /** The digest of the code of the build. */
   code: string,
-  mayBuild: () => boolean,
+  /** Gets the error of this package as soon as its build fails. */
+  failures: Map<string, unknown>,
 ): Promise<Package | undefined> {
   const { platform, deploymentTarget, cache, github, builder } = options;
   const workParent = join(cache, "work");
@@ -177,9 +181,11 @@ async function findOrBuild(
   let state: Package["state"] = "reused";
   let manifest = await readEntry(directory, key, platform, workParent);
   if (!manifest) {
-    if (!mayBuild()) return undefined;
+    // No await may come between this and the start of the build, because another package
+    // could fail in the meantime.
+    if (failures.size > 0) return undefined;
     state = "built";
-    const work = await realpath(await mkdtemp(join(workParent, `${recipe.name}-`)));
+    const work = realpathSync(mkdtempSync(join(workParent, `${recipe.name}-`)));
     const log = join(work, "build.log");
     options.report(`${tag} started, with the log in ${log}`);
     const start = performance.now();
@@ -197,15 +203,32 @@ async function findOrBuild(
         log,
       });
       manifest = await addEntry(finished, directory, key, platform, workParent);
+    } catch (error) {
+      // At once, so that no other build starts while the log is printed.
+      failures.set(tag, error);
+      throw error;
     } finally {
-      // A build can fail before it has a log. One that stays is from a build that never ended.
-      if (await Bun.file(log).exists()) {
-        options.printLog(tag, await Bun.file(log).text());
-        await rm(log);
-      }
+      await finishLog(options, tag, log);
     }
     options.report(`${tag} finished after ${Math.round((performance.now() - start) / 1000)} s`);
     await rm(work, { recursive: true });
   }
   return { recipe, state, manifest, directory };
+}
+
+/** Prints and deletes the log of a build. A problem with it does not change how the build ended. */
+async function finishLog(options: ResolveOptions, tag: string, log: string): Promise<void> {
+  try {
+    // A build can fail before it has a log. One that stays is from a build that never ended.
+    if (await Bun.file(log).exists()) {
+      options.printLog(tag, await Bun.file(log).text());
+      await rm(log);
+    }
+  } catch (error) {
+    options.warn(`${tag}: there was a problem with the log ${log}: ${messageOf(error)}`);
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

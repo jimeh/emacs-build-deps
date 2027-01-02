@@ -54,8 +54,8 @@ if another package fails, or if a new push cancels the run, so that the next run
 them again. An entry appears in the store, and disappears from it, with a single `rename`. So the
 store has only complete entries, whenever a run is stopped. After a cancellation, CI first ends the
 program that writes to the store, and saves the store before it does anything else, because GitHub
-gives it only 5 minutes. A pull request can read the cache of `main`, but `main` can never read the
-cache of a pull request.
+gives it only 5 minutes. If that program does not end, CI saves nothing. A pull request can read the
+cache of `main`, but `main` can never read the cache of a pull request.
 
 ## Packages are built at the same time
 
@@ -69,11 +69,11 @@ that you can still use the Mac.
 After a failure, nothing new starts. The builds that already run can finish, and enter the store if they
 pass all checks. Then the run fails, and names every package that failed.
 
-The output of each build goes to the file `build.log` in its work directory. The terminal shows when a
-build starts. When it ends, the terminal shows its whole log in one piece, and then how it ended. In
-GitHub Actions, each log is a group that you can open. The printed log is deleted. So a log that is still
-there belongs to a build that never ended, and CI prints the last lines of it after a cancellation or a
-timeout.
+The output of each build, and the addresses of its downloads, go to the file `build.log` in its work
+directory. The terminal shows when a build starts. When it ends, the terminal shows its whole log in one
+piece, and then how it ended. In GitHub Actions, each log is a group that you can open. The printed log
+is deleted. So a log that is still there belongs to a build that never ended, and CI prints the last
+lines of it after a cancellation or a timeout.
 
 None of this is part of the build key, because it does not change what a build makes.
 

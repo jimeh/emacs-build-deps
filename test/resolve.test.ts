@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
-import { appendFile, cp, mkdir, rm } from "node:fs/promises";
+import { rmSync } from "node:fs";
+import { appendFile, chmod, cp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { compare, listFiles, sha256 } from "../src/files.ts";
 import { formatManifest, type Manifest } from "../src/manifest.ts";
@@ -7,7 +8,7 @@ import { recipesOf } from "../src/graph.ts";
 import { type Recipe, recipeDigests, releaseTag } from "../src/recipe.ts";
 import { checksumFile } from "../src/release.ts";
 import { type Builder, type BuildRequest, type Package, resolve } from "../src/resolve.ts";
-import { addEntry, buildCodeFiles } from "../src/store.ts";
+import { addEntry, buildCodeFiles, pruneStore } from "../src/store.ts";
 import {
   archiveText,
   FakeGitHub,
@@ -24,6 +25,7 @@ let built: string[];
 let warnings: string[];
 let report: (message: string) => unknown;
 let logs: [tag: string, text: string][];
+let printLog: (tag: string, text: string) => unknown;
 let sdk: string;
 /** What the build of a package does before it ends, by name. */
 let during: Record<string, (request: BuildRequest) => Promise<unknown>>;
@@ -44,6 +46,7 @@ beforeEach(async () => {
   warnings = [];
   report = () => {};
   logs = [];
+  printLog = (...log) => logs.push(log);
   during = {};
   sdk = "26.5";
   archiveContent = () => crypto.randomUUID();
@@ -106,7 +109,7 @@ function run(names = Object.keys(registry), builds = 2): Promise<Package[]> {
     builder,
     builds,
     report: (message) => report(message),
-    printLog: (...log) => logs.push(log),
+    printLog: (...log) => printLog(...log),
     warn: (message) => warnings.push(message),
   });
 }
@@ -180,15 +183,24 @@ test("a dependent waits until its dependency is in the store, also with a free s
     makeRecipe("b", { runtimeDependencies: ["a"] }),
     makeRecipe("c"),
   );
+  const aStarted = Promise.withResolvers<void>();
   const cStarted = Promise.withResolvers<void>();
   let stored: string[] = [];
   during = {
-    a: () => cStarted.promise,
+    a: async () => {
+      aStarted.resolve();
+      await cStarted.promise;
+    },
     b: async ({ inputs }) => (stored = await listFiles(inputs[0]!.directory)),
-    c: async () => cStarted.resolve(),
+    c: async () => {
+      cStarted.resolve();
+      await aStarted.promise;
+    },
   };
   await run();
-  expect(built).toEqual(["a", "c", "b"]);
+  // Either of the other two can be the first.
+  expect(built).toHaveLength(3);
+  expect(built.at(-1)).toBe("b");
   expect(stored).toContain("manifest.json");
 });
 
@@ -241,6 +253,88 @@ test("after a failure nothing new starts, and the running builds are stored", as
     "e built",
     "f built",
   ]);
+});
+
+test("no build starts while the log of a failed one is printed", async () => {
+  await setPackages(makeRecipe("a"), makeRecipe("b"));
+  const bLookedUp = Promise.withResolvers<void>();
+  const aPrints = Promise.withResolvers<void>();
+  during["a"] = async ({ log }) => {
+    await appendFile(log, "a\n");
+    await bLookedUp.promise;
+    throw new Error("a problem");
+  };
+  const lookUp = github.publishedRelease.bind(github);
+  github.publishedRelease = async (tag) => {
+    if (tag === "b-1.0-r1") {
+      bLookedUp.resolve();
+      await aPrints.promise;
+    }
+    return lookUp(tag);
+  };
+  printLog = () => aPrints.resolve();
+  await expect(run()).rejects.toThrow("a-1.0-r1 failed: a problem");
+  expect(built).toEqual(["a"]);
+});
+
+test("no build starts after a failed lookup, also if it was about to start", async () => {
+  await setPackages(makeRecipe("a"), makeRecipe("b"));
+  const bLookedUp = Promise.withResolvers<void>();
+  const aContinues = Promise.withResolvers<void>();
+  github.publishedRelease = async (tag) => {
+    if (tag === "a-1.0-r1") {
+      await bLookedUp.promise;
+      // This runs after everything that `a` does before it has to wait for the disk.
+      setImmediate(aContinues.resolve);
+      return undefined;
+    }
+    bLookedUp.resolve();
+    await aContinues.promise;
+    throw new Error("status 500");
+  };
+  let builtBefore: string[] | undefined;
+  report = (message) => {
+    if (message.startsWith("b-1.0-r1 failed")) builtBefore = [...built];
+  };
+  await expect(run()).rejects.toThrow("b-1.0-r1 failed: status 500");
+  expect(builtBefore).toEqual(built);
+  expect(await readdir(join(root, ".build/work"))).toEqual([]);
+});
+
+test.each<[string, (log: string) => void]>([
+  [
+    "printed",
+    () => {
+      throw new Error("no terminal");
+    },
+  ],
+  ["deleted", (log) => rmSync(log)],
+])("a log that cannot be %s only leads to a warning", async (_, breakLog) => {
+  await setPackages(makeRecipe("a"), makeRecipe("b"));
+  const aStarted = Promise.withResolvers<void>();
+  const files: Record<string, string> = {};
+  during = {
+    a: async ({ log }) => {
+      await appendFile(log, "a");
+      files["a-1.0-r1"] = log;
+      aStarted.resolve();
+    },
+    b: async ({ log }) => {
+      await appendFile(log, "b");
+      files["b-1.0-r1"] = log;
+      await aStarted.promise;
+      throw new Error("a problem");
+    },
+  };
+  printLog = (tag) => breakLog(files[tag]!);
+  await expect(run()).rejects.toThrow(/^b-1.0-r1 failed: a problem$/);
+  expect(warnings.toSorted(compare)).toEqual([
+    expect.stringContaining("a-1.0-r1: there was a problem with the log"),
+    expect.stringContaining("b-1.0-r1: there was a problem with the log"),
+  ]);
+  during = {};
+  printLog = () => {};
+  expect(await states()).toEqual(["a reused", "b built"]);
 });
 
 test("the log of each build is printed in one piece, also after a failure", async () => {
@@ -351,6 +445,21 @@ test("the first of two builds with the same key stays", async () => {
   const stored = await addEntry(first!, entry, key, platform, root);
   expect(await addEntry(second!, entry, key, platform, root)).toEqual(stored);
   expect(stored.platforms[platform]!.archive.sha256).toBe(sha256("first"));
+});
+
+test("an entry leaves the store as a whole before it is deleted", async () => {
+  const [store, trash] = [join(root, "store"), join(root, "trash")];
+  await writeFiles(root, { "store/a-key/locked/file": "", "trash/other": "" });
+  // The file in it cannot be deleted, so the deletion stops in the middle.
+  await chmod(join(store, "a-key/locked"), 0o500);
+  try {
+    await expect(pruneStore(store, new Set(), trash)).rejects.toThrow();
+    expect(await readdir(store)).toEqual([]);
+  } finally {
+    for await (const file of new Bun.Glob("**/locked").scan({ cwd: root, onlyFiles: false })) {
+      await chmod(join(root, file), 0o700);
+    }
+  }
 });
 
 test("a published package is used and never built", async () => {

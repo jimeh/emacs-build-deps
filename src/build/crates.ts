@@ -48,6 +48,7 @@ export async function fetchCrates(
   { cargoLock, source }: Recipe,
   sourceFile: string,
   cache: string,
+  log: string,
 ): Promise<Crate[]> {
   if (cargoLock === undefined) return [];
   const file = `${source.directory}/${cargoLock}`;
@@ -55,7 +56,7 @@ export async function fetchCrates(
   const crates: Crate[] = [];
   const download = async () => {
     for (let crate = pending.pop(); crate; crate = pending.pop()) {
-      crates.push({ ...crate, file: await fetchSource(crate, cache) });
+      crates.push({ ...crate, file: await fetchSource(crate, cache, log) });
     }
   };
   await Promise.all(Array.from({ length: 8 }, download));

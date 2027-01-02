@@ -60,12 +60,14 @@ jobs:
       # build did not start then.
       - id: finished
         if: always() && steps.build.outcome != 'skipped'
+        timeout-minutes: 1
         run: |
           set -o pipefail
-          # The build still runs after a cancellation or a timeout. Only this program
-          # writes to the store, which must not change from here on.
-          for _ in {1..10}; do
-            pkill -KILL -f 'src/cli.ts build' || break
+          # The build still runs after a cancellation or a timeout. Only src/cli.ts writes
+          # to the store, which must not change from here on, and Mise may not have started
+          # it yet. Only the status 1 means that neither is there. Until then, this waits. At
+          # its time limit the step fails, and nothing is saved.
+          until pkill -KILL -f 'mise run build|src/cli.ts build'; [[ $? == 1 ]]; do
             sleep 1
           done
           mkdir -p .build/store

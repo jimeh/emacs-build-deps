@@ -54,13 +54,13 @@ export async function createBuilder(options: {
   return {
     environment: (recipe) => describeToolchain(toolchain, recipe, hostPlatform()),
     async build(request) {
-      const { source } = request.recipe;
-      const sourceFile = await fetchSource(source, options.sources);
+      const { recipe, log } = request;
+      const sourceFile = await fetchSource(recipe.source, options.sources, log);
       const tools: BuildTool[] = [];
-      for (const tool of Object.values(downloadedTools(request.recipe, request.platform))) {
-        tools.push({ ...tool, file: await fetchSource(tool, options.sources) });
+      for (const tool of Object.values(downloadedTools(recipe, request.platform))) {
+        tools.push({ ...tool, file: await fetchSource(tool, options.sources, log) });
       }
-      const crates = await fetchCrates(request.recipe, sourceFile, options.sources);
+      const crates = await fetchCrates(recipe, sourceFile, options.sources, log);
       return build({ ...options, ...request, toolchain, sourceFile, tools, crates });
     },
   };
@@ -135,8 +135,9 @@ async function buildPackage(options: Build, temporaryDirectory: string): Promise
       CC: toolchain.cc,
       CXX: toolchain.cxx,
       MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
-      // Meson starts Cargo without a limit.
+      // Meson starts Cargo, and Cargo the tests, without a limit.
       CARGO_BUILD_JOBS: `${options.jobs}`,
+      RUST_TEST_THREADS: `${options.jobs}`,
       PATH: [...toolDirectories, toolchain.env.PATH].join(":"),
       // Also those of indirect dependencies, because .pc files name each other.
       PKG_CONFIG_LIBDIR: libraries.map((directory) => `${directory}/pkgconfig`).join(":"),

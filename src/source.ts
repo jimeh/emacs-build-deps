@@ -1,4 +1,4 @@
-import { mkdir, rename } from "node:fs/promises";
+import { appendFile, mkdir, rename } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { sha256, sha256File } from "./files.ts";
 import type { Recipe } from "./recipe.ts";
@@ -32,10 +32,11 @@ export function sourceFileName(source: Download): string {
   return basename(new URL(source.url).pathname);
 }
 
-export async function fetchSource(source: Download, cache: string): Promise<string> {
+/** Returns the downloaded file. The file `log` gets a line if it was not in the cache. */
+export async function fetchSource(source: Download, cache: string, log: string): Promise<string> {
   const file = join(cache, source.sha256, sourceFileName(source));
   return loadOnce(file, source.sha256, async () => {
-    console.log(`downloading ${source.url}`);
+    await appendFile(log, `downloading ${source.url}\n`);
     const response = await fetch(source.url);
     if (!response.ok) {
       throw new Error(`${source.url}: status ${response.status}`);
