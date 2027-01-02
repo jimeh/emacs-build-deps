@@ -29,13 +29,16 @@ export function supportArchiveFiles({ supportArchives = [] }: Shipped): string[]
   return supportArchives.map((file) => `lib/${file}`);
 }
 
-/** Copies what the recipe declares, and nothing else, into an empty root. */
+/**
+ * Copies what the recipe declares, and nothing else, into an empty root. Returns the
+ * installed files that are not shipped.
+ */
 export async function collectFiles(
   recipe: Shipped,
   source: string,
   prefix: string,
   root: string,
-): Promise<void> {
+): Promise<string[]> {
   const installed = await listFiles(prefix);
   const isDeclared = (file: string) =>
     recipe.headers.some(
@@ -66,8 +69,7 @@ export async function collectFiles(
   }
 
   const shipped = new Set(await listFiles(root));
-  const omitted = installed.filter((file) => !shipped.has(file));
-  if (omitted.length > 0) console.log(`not shipped: ${omitted.join(" ")}`);
+  return installed.filter((file) => !shipped.has(file));
 }
 
 /**

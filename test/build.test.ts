@@ -24,6 +24,7 @@ check: libtiny.1.dylib
 install: libtiny.1.dylib libhelp.a
 \tmkdir -p $(PREFIX)/lib $(PREFIX)/include
 \tcp libtiny.1.dylib $(PREFIX)/lib
+\ttouch $(PREFIX)/lib/libtiny.la
 \tmkdir $(PREFIX)/lib/tiny
 \tcp libhelp.a $(PREFIX)/lib/tiny
 \tcp tiny.h $(PREFIX)/include
@@ -77,6 +78,7 @@ test.skipIf(process.platform !== "darwin")(
       hostTools: ["make"],
       build: ({ configureMake }) => configureMake({ configure: [], check: "check" }),
     });
+    const logs: string[] = [];
     const run = async () =>
       resolve({
         registry: { tiny: recipe },
@@ -91,6 +93,9 @@ test.skipIf(process.platform !== "darwin")(
           commit: "a".repeat(40),
           jobs: 1,
         }),
+        builds: 1,
+        report: () => {},
+        printLog: (_, text) => logs.push(text),
         warn: console.warn,
       });
 
@@ -116,6 +121,12 @@ test.skipIf(process.platform !== "darwin")(
       },
     ]);
     expect(await run()).toMatchObject([{ state: "reused" }]);
+    // The output of a command is between its line and the next one.
+    expect(logs).toEqual([
+      expect.stringMatching(
+        /^building tiny-1\.0-r1 [^]*\] \$ make -j1 check\ntest -f libtiny\.1\.dylib\n\[[^]*\nnot shipped: lib\/libtiny\.la\n/,
+      ),
+    ]);
 
     const output = join(root, "out");
     await writeBuildSet(packages, root, output, platform, deploymentTarget);

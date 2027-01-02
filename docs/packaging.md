@@ -66,7 +66,11 @@ stops if the recipe of a published package declares something else without that.
 
 ## If a build fails
 
+- The output of a build is in `.build/work/<name>-*/build.log` while it runs. When the build ends, also
+  after a failure, its whole log is printed, and the file is deleted.
 - A failed build keeps its work directory in `.build/work`.
+- Other packages can still be building after a failure. The run waits for them, and the last lines name
+  every package that failed.
 - If a check finds a function that is too new, or a symbol that no header declares,
   [Functions that are too new](design.md#functions-that-are-too-new) says what to do.
 - If Meson reports `TIMEOUT` for a test, or stops with a `PermissionError` in `_kill`, a test was slower than

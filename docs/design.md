@@ -50,8 +50,32 @@ Entries in an archive are sorted, and have a fixed owner and time, but this only
 differences small.
 
 CI keeps the store of each platform in one cache entry. It saves the finished builds even
-if a later package fails, so that the next run does not build them again. A pull request
-can read the cache of `main`, but `main` can never read the cache of a pull request.
+if another package fails, or if a new push cancels the run, so that the next run does not build
+them again. An entry appears in the store, and disappears from it, with a single `rename`. So the
+store has only complete entries, whenever a run is stopped. After a cancellation, CI first ends the
+program that writes to the store, and saves the store before it does anything else, because GitHub
+gives it only 5 minutes. A pull request can read the cache of `main`, but `main` can never read the
+cache of a pull request.
+
+## Packages are built at the same time
+
+A package can start when all packages that its build unpacks are ready. If there is a free slot, the
+first such package gets it. `BUILD_PACKAGES` is the number of slots, and the default is 2.
+`BUILD_JOBS` is the number of processors for the whole run, and each slot gets an equal part of it. If it is
+lower than the number of slots, there are only as many slots. A slot gets no more when the others are empty. In CI, `BUILD_JOBS` is higher than the
+number of processors, because most tests leave processors idle. The build lowers its own priority, so
+that you can still use the Mac.
+
+After a failure, nothing new starts. The builds that already run can finish, and enter the store if they
+pass all checks. Then the run fails, and names every package that failed.
+
+The output of each build goes to the file `build.log` in its work directory. The terminal shows when a
+build starts. When it ends, the terminal shows its whole log in one piece, and then how it ended. In
+GitHub Actions, each log is a group that you can open. The printed log is deleted. So a log that is still
+there belongs to a build that never ended, and CI prints the last lines of it after a cancellation or a
+timeout.
+
+None of this is part of the build key, because it does not change what a build makes.
 
 ## Check a set of releases
 

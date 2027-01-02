@@ -1,4 +1,4 @@
-import { availableParallelism } from "node:os";
+import { availableParallelism, constants, getPriority, setPriority } from "node:os";
 import { basename, join } from "node:path";
 import { deploymentTargets, repository } from "../config.ts";
 import { recipes } from "../recipes/index.ts";
@@ -24,21 +24,31 @@ async function currentCommit(): Promise<string> {
   return (await git("rev-parse", "HEAD")) + (changes === "" ? "" : "-dirty");
 }
 
-function jobCount(): number {
-  const jobs = Number(process.env["BUILD_JOBS"] || availableParallelism());
-  if (!Number.isInteger(jobs) || jobs < 1) {
-    throw new Error("BUILD_JOBS must be a positive number");
+function countFrom(variable: string, fallback: number): number {
+  const count = Number(process.env[variable] || fallback);
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error(`${variable} must be a positive number`);
   }
-  return jobs;
+  return count;
 }
 
+const inActions = process.env["GITHUB_ACTIONS"] === "true";
+
 function warn(message: string): void {
-  const inActions = process.env["GITHUB_ACTIONS"] === "true";
   console.warn(inActions ? `::warning::${message}` : `warning: ${message}`);
+}
+
+/** Prints all with one call, so that no line of another package comes in between. */
+function printLog(tag: string, text: string): void {
+  console.log(inActions ? `::group::The log of ${tag}\n${text}\n::endgroup::` : text);
 }
 
 async function runBuild(names: readonly string[], prune: boolean): Promise<void> {
   const platform = hostPlatform();
+  const jobs = countFrom("BUILD_JOBS", availableParallelism());
+  const atOnce = Math.min(countFrom("BUILD_PACKAGES", 2), jobs);
+  // The commands of the builds inherit this, so that the Mac stays usable.
+  setPriority(Math.max(getPriority(), constants.priority.PRIORITY_BELOW_NORMAL));
   const packages = await resolve({
     registry: recipes,
     names: names.length > 0 ? names : Object.keys(recipes),
@@ -50,8 +60,11 @@ async function runBuild(names: readonly string[], prune: boolean): Promise<void>
     builder: await createBuilder({
       sources: join(cache, "sources"),
       commit: await currentCommit(),
-      jobs: jobCount(),
+      jobs: Math.floor(jobs / atOnce),
     }),
+    builds: atOnce,
+    report: console.log,
+    printLog,
     warn,
   });
   await writeBuildSet(
@@ -65,7 +78,7 @@ async function runBuild(names: readonly string[], prune: boolean): Promise<void>
     const entries = packages
       .filter(({ state }) => state !== "published")
       .map(({ directory }) => basename(directory));
-    await pruneStore(join(cache, "store"), new Set(entries));
+    await pruneStore(join(cache, "store"), new Set(entries), join(cache, "work"));
   }
   for (const { manifest, state } of packages) {
     console.log(`${manifest.tag} ${platform}: ${state}`);
@@ -96,7 +109,7 @@ async function main([command, ...args]: readonly string[]): Promise<void> {
     });
   } else if (command === "publish" && ["", "--write"].includes(options)) {
     const dryRun = options !== "--write";
-    if (!dryRun && process.env["GITHUB_ACTIONS"] !== "true") {
+    if (!dryRun && !inActions) {
       throw new Error(
         "only the release workflow publishes. Start .github/workflows/release.yml, as docs/releasing.md describes",
       );

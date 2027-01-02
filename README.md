@@ -148,7 +148,10 @@ mise run test        # use the archives of the last build
 
 A build downloads the packages that are published, and builds only the others. It asks GitHub
 which ones are published. Set `GH_TOKEN` if GitHub rejects this because of its rate limit.
-`BUILD_JOBS` limits how many processors a build uses.
+
+Two packages are built at the same time if they do not need each other. `BUILD_PACKAGES` changes that
+number. `BUILD_JOBS` limits how many processors they use together, and the default is all of them. Each
+package gets an equal part, so set `BUILD_PACKAGES=1` to build a single large package faster.
 
 The test needs the archives of all packages, so run `mise run build` without names directly before
 it.

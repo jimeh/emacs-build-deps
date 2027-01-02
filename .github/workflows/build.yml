@@ -43,32 +43,57 @@ jobs:
           path: .build/store
           key: store-${{ matrix.platform }}-
           restore-keys: store-${{ matrix.platform }}-
+      # If the action cannot unpack a cache, it only warns, and leaves a part of it.
+      - if: steps.store.outputs.cache-matched-key == ''
+        run: rm -rf .build/store
       # Shorter than the job, so that there is time to save the cache.
-      - env:
+      - id: build
+        env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_PACKAGES: "2"
         timeout-minutes: 90
-        run: mise run build --prune
-      # If a package fails, the next run still reuses the ones before it.
+        # Most tests leave processors idle, so each package may use all of them.
+        run: BUILD_JOBS="$((BUILD_PACKAGES * $(sysctl -n hw.ncpu)))" mise run build --prune
+      # If a package fails, or the run is cancelled, the next run still reuses the
+      # packages that are finished. After a cancellation, GitHub stops the job after 5
+      # minutes. A store that was not restored completely is never saved, because the
+      # build did not start then.
       - id: finished
-        if: ${{ !cancelled() }}
+        if: always() && steps.build.outcome != 'skipped'
         run: |
           set -o pipefail
+          # The build still runs after a cancellation or a timeout. Only this program
+          # writes to the store, which must not change from here on.
+          for _ in {1..10}; do
+            pkill -KILL -f 'src/cli.ts build' || break
+            sleep 1
+          done
           mkdir -p .build/store
           names="$(find .build/store -mindepth 1 -maxdepth 1 | LC_ALL=C sort)"
           if [[ -n "$names" ]]; then
             echo "key=$(shasum -a 256 <<<"$names" | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
           fi
       - if: >-
-          !cancelled() &&
+          always() &&
           steps.finished.outputs.key != '' &&
           !startsWith(steps.store.outputs.cache-matched-key,
           format('store-{0}-{1}-', matrix.platform, steps.finished.outputs.key))
+        timeout-minutes: 3
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/store
           # A saved cache never changes, and the newest one is restored. So a store
           # that an earlier run already saved needs a new key to be the newest again.
           key: store-${{ matrix.platform }}-${{ steps.finished.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # Only a build that never ended still has a log. This shows where it was.
+      - if: always() && steps.build.outcome != 'skipped'
+        run: |
+          for log in .build/work/*/build.log; do
+            [[ -f "$log" ]] || continue
+            echo "The end of $log:"
+            tail -n 100 "$log"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.platform }}
