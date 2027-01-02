@@ -1,14 +1,17 @@
-import { expect, onTestFinished, test } from "bun:test";
+import { expect, onTestFinished, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type CrateNotice,
+  fetchCrates,
   formatNotices,
   linkedCrates,
   lockedCrates,
   readNotice,
 } from "../src/build/crates.ts";
+import { capture } from "../src/build/run.ts";
+import { makeRecipe, temporaryDirectory, writeFiles } from "./helpers.ts";
 
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
 const checksum = "0".repeat(64);
@@ -40,6 +43,41 @@ test.each([
   ["a version that is a path", "a", { version: "1/../..", source: registry, checksum }],
 ])("rejects a crate with %s", (_, name, fields) => {
   expect(() => lockedCrates(locked(name, fields))).toThrow();
+});
+
+test("a failed download of a crate ends the others before the build fails", async () => {
+  const root = await temporaryDirectory();
+  const crates = Array.from({ length: 20 }, (_, i) =>
+    locked(`crate${i}`, { version: "1.0.0", source: registry, checksum }),
+  );
+  await writeFiles(root, { "a-1.0/Cargo.lock": crates.join("\n").replaceAll("version = 4\n", "") });
+  const sourceFile = join(root, "a.tar");
+  await capture(["/usr/bin/tar", "-cf", sourceFile, "-C", root, "a-1.0"]);
+
+  let started = 0;
+  let running = 0;
+  const allStarted = Promise.withResolvers<void>();
+  const respond = async () => {
+    const isFirst = started === 0;
+    started++;
+    running++;
+    if (started === 8) allStarted.resolve();
+    await allStarted.promise;
+    // The others end only after the first one has failed.
+    if (!isFirst) await new Promise((resolve) => setImmediate(resolve));
+    running--;
+    return new Response("", { status: isFirst ? 503 : 404 });
+  };
+  const { preconnect } = globalThis.fetch;
+  const fetching = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(respond, { preconnect }),
+  );
+  onTestFinished(() => fetching.mockRestore());
+
+  const recipe = makeRecipe("a", { cargoLock: "Cargo.lock" });
+  await expect(fetchCrates(recipe, sourceFile, root, join(root, "log"))).rejects.toThrow("503");
+  expect({ started, running }).toEqual({ started: 8, running: 0 });
+  expect((await Bun.file(join(root, "log")).text()).match(/^downloading /gm)).toHaveLength(8);
 });
 
 test("finds the linked crates in the output of cargo tree", () => {
